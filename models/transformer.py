@@ -1,6 +1,6 @@
 import torch
 from torch import nn
-from .embedding import EmbeddingKAN, EmbeddingMlp, EmbeddingLinear, IdentityEmbedding
+from .embedding import EmbeddingLinear
 from kan import KANLayer, KAN
 from .kan_relu import ReLUKANLayer
 
@@ -98,13 +98,8 @@ class TransformerEncoderBlockKAN(nn.Module):
 
         x = self.layer_norm1(x)
 
-        x_original_shape = x.shape
-        x = x.reshape(x.shape[0] * x.shape[1], -1)
-
         x_feedforward = self.feedforward.forward(x)
         x = x + x_feedforward
-
-        x = x_feedforward.reshape(x_original_shape[0], x_original_shape[1], -1)
 
         x = self.layer_norm2(x)
         return x
@@ -137,19 +132,13 @@ class TransformerEncoderBlockReLUKAN(nn.Module):
         )
 
     def forward(self, x):
-        x_original_shape = x.shape
-
         x = self.layer_norm0(x)
         x = x + self.attention(x, x, x)[0]
 
         x = self.layer_norm1(x)
 
-        x = x.reshape(x.shape[0] * x.shape[1], -1)
-
         x_feedforward = self.feedforward(x)
         x = x + x_feedforward
-
-        x = x_feedforward.reshape(x_original_shape[0], x_original_shape[1], -1)
 
         x = self.layer_norm2(x)
         return x
@@ -171,49 +160,25 @@ class TransformerEncoderClassifierMLP(nn.Module):
         embedding_dim=64,
         positional_encoding=True,
         with_class_token=True,
-        embedding_hidden_dim=128,
         feedforward_dim=256,
         num_heads=8,
-        embedder_grid_size=5,
-        embedder_spline_order=3,
         num_encoders=12,
         number_of_channels=2,
         num_classes=10,
         dropout_rate=0.1,
-        embedding_model="mlp",
     ):
         super().__init__()
         self.embedding_dim = embedding_dim
         self.with_class_token = with_class_token
 
-        if embedding_model == "mlp":
-            self.embedding = EmbeddingMlp(
-                positional_encoding=positional_encoding,
-                embedding_dim=embedding_dim,
-                input_dim=input_dim,
-                patch_size=patch_size,
-                with_class_token=with_class_token,
-                hidden_dim=embedding_hidden_dim,
-            )
-        elif embedding_model == "kan":
-            self.embedding = EmbeddingKAN(
-                positional_encoding=positional_encoding,
-                embedding_dim=embedding_dim,
-                input_dim=input_dim,
-                patch_size=patch_size,
-                with_class_token=with_class_token,
-                grid_size=embedder_grid_size,
-                spline_order=embedder_spline_order,
-            )
-        elif embedding_model == "linear":
-            self.embedding = EmbeddingLinear(
-                positional_encoding=positional_encoding,
-                embedding_dim=embedding_dim,
-                input_dim=input_dim,
-                patch_size=patch_size,
-                with_class_token=with_class_token,
-                number_of_channels=number_of_channels,
-            )
+        self.embedding = EmbeddingLinear(
+            positional_encoding=positional_encoding,
+            embedding_dim=embedding_dim,
+            input_dim=input_dim,
+            patch_size=patch_size,
+            with_class_token=with_class_token,
+            number_of_channels=number_of_channels,
+        )
 
         self.dropout = nn.Dropout(dropout_rate)
         self.num_encoders = num_encoders
@@ -299,37 +264,13 @@ class TransformerEncoderClassifierKAN(nn.Module):
         self.with_class_token = with_class_token
         self.num_encoders = num_encoders
 
-        self.embedding = IdentityEmbedding(
+        self.embedding = EmbeddingLinear(
             positional_encoding=positional_encoding,
+            embedding_dim=embedding_dim,
             input_dim=input_dim,
             patch_size=patch_size,
             with_class_token=with_class_token,
         )
-        if embedding_model == "mlp":
-            self.embedding = EmbeddingMlp(
-                positional_encoding=positional_encoding,
-                embedding_dim=embedding_dim,
-                input_dim=input_dim,
-                patch_size=patch_size,
-                with_class_token=with_class_token,
-                hidden_dim=embedding_hidden_dim,
-            )
-        elif embedding_model == "kan":
-            self.embedding = EmbeddingKAN(
-                positional_encoding=positional_encoding,
-                embedding_dim=embedding_dim,
-                input_dim=input_dim,
-                patch_size=patch_size,
-                with_class_token=with_class_token,
-            )
-        elif embedding_model == "linear":
-            self.embedding = EmbeddingLinear(
-                positional_encoding=positional_encoding,
-                embedding_dim=embedding_dim,
-                input_dim=input_dim,
-                patch_size=patch_size,
-                with_class_token=with_class_token,
-            )
         for i in range(num_encoders):
             setattr(
                 self,
@@ -426,29 +367,14 @@ class TransformerEncoderClassifierReLUKAN(nn.Module):
         self.with_class_token = with_class_token
         self.num_encoders = num_encoders
 
-        self.embedding = IdentityEmbedding(
+        self.embedding = EmbeddingLinear(
             positional_encoding=positional_encoding,
+            embedding_dim=embedding_dim,
             input_dim=input_dim,
             patch_size=patch_size,
             with_class_token=with_class_token,
         )
-        if embedding_model == "mlp":
-            self.embedding = EmbeddingMlp(
-                positional_encoding=positional_encoding,
-                embedding_dim=embedding_dim,
-                input_dim=input_dim,
-                patch_size=patch_size,
-                with_class_token=with_class_token,
-                hidden_dim=embedding_hidden_dim,
-            )
-        elif embedding_model == "linear":
-            self.embedding = EmbeddingLinear(
-                positional_encoding=positional_encoding,
-                embedding_dim=embedding_dim,
-                input_dim=input_dim,
-                patch_size=patch_size,
-                with_class_token=with_class_token,
-            )
+
         for i in range(num_encoders):
             setattr(
                 self,

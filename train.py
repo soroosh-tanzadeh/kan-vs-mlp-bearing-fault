@@ -216,6 +216,7 @@ def run_cross_validation(i, experiment: dict):
     print(f"Using device: {device}")
 
     dataset = load_dataset_for_cross_validation(experiment)
+    dataset.X_train = dataset.X_train[:, 1, :].view(dataset.X_train.shape[0], 1, -1)
     kfold = KFold(n_splits=5, shuffle=True, random_state=42)
     results = {}
 
@@ -326,17 +327,29 @@ def run_train_validation(i, experiment: dict):
     print(f"Using device: {device}")
 
     if experiment["v2"]:
-        pass
-        # train_set, test_set = load_dataset_v2(experiment)
-        # if experiment["test_with_noise"]:
-        #     test_set.add_noise(**experiment["test_noise_config"])
-        # if experiment["train_augmentation"]:
-        #     train_set.add_noise(**experiment["train_noise_config"])
+        train_set, test_set = load_dataset_v2(experiment)
+        ## Select DE channel only
+        train_set.X = train_set.X[:, 1, :]
+        test_set.X = test_set.X[:, 1, :]
 
-        # train_loader = DataLoader(train_set, batch_size=32, shuffle=True)
-        # test_loader = DataLoader(test_set, batch_size=32, shuffle=False)
+        if experiment["test_with_noise"]:
+            test_set.add_noise(**experiment["test_noise_config"])
+        if experiment["train_augmentation"]:
+            train_set.add_noise(**experiment["train_noise_config"])
+
+        train_loader = DataLoader(train_set, batch_size=32, shuffle=True)
+        test_loader = DataLoader(test_set, batch_size=32, shuffle=False)
+        print(f"Train set size: {len(train_set)}, Test set size: {len(test_set)}")
     else:
         train_set, test_set = load_datasets(experiment)
+        # ## Select DE channel only
+        train_set.X_train = np.expand_dims(train_set.X_train[:, 1, :], axis=1)
+        test_set.X_test = np.expand_dims(test_set.X_test[:, 1, :], axis=1)
+
+        print(
+            f"train_set shape: {train_set.X_train.shape}, test_set shape: {test_set.X_test.shape}"
+        )
+
         if experiment["test_with_noise"]:
             test_set.add_noise_to_test_data(**experiment["test_noise_config"])
         with_augmentation = experiment["train_augmentation"]
@@ -345,8 +358,7 @@ def run_train_validation(i, experiment: dict):
 
         train_loader = DataLoader(train_set, batch_size=32, shuffle=True)
         test_loader = DataLoader(test_set, batch_size=32, shuffle=False)
-
-    print(f"Train set size: {len(train_set)}, Test set size: {len(test_set)}")
+        print(f"Train set size: {len(train_set)}, Test set size: {len(test_set)}")
 
     results = []
     model_name = experiment["model_name"]
