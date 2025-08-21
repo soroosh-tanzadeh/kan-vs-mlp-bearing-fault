@@ -1,0 +1,115 @@
+{
+    "models": {
+        "mlp_transformer_encoder_classifier": {
+            "name": "mlp_transformer_encoder_classifier",
+            "validation_accuracy": 57.099236641221374,
+            "validation_loss": 2.6465979436548746,
+            "num_params": 89418,
+            "model_path": "/models/mlp_transformer_encoder_classifier_noise_baseline_noise_-6.0_mlp_transformer_encoder_classifier_2025-08-18_14:35:51.pt",
+            "acc_plot": "/noise_baseline_noise_-6.0_mlp_transformer_encoder_classifier/images/mlp_transformer_encoder_classifier_acc.png",
+            "loss_plot": "/noise_baseline_noise_-6.0_mlp_transformer_encoder_classifier/images/mlp_transformer_encoder_classifier_loss.png",
+            "confusion_matrix": "/noise_baseline_noise_-6.0_mlp_transformer_encoder_classifier/images/mlp_transformer_encoder_classifier_confusion_matrix.png",
+            "hyperparameters": {
+                "patch_size": 64,
+                "positional_encoding": false,
+                "with_class_token": true,
+                "num_heads": 8,
+                "num_encoders": 4,
+                "embedding_dim": 64,
+                "feedforward_dim": 32,
+                "embedding_model": "linear",
+                "number_of_channels": 2,
+                "num_classes": 10
+            },
+            "metrics": {
+                "classification_report": {
+                    "Normal": {
+                        "precision": 0.7181208053691275,
+                        "recall": 0.66875,
+                        "f1-score": 0.6925566343042071,
+                        "support": 160.0
+                    },
+                    "0.007-Ball": {
+                        "precision": 0.3333333333333333,
+                        "recall": 0.3010752688172043,
+                        "f1-score": 0.3163841807909605,
+                        "support": 93.0
+                    },
+                    "0.014-Ball": {
+                        "precision": 0.3595505617977528,
+                        "recall": 0.29357798165137616,
+                        "f1-score": 0.32323232323232326,
+                        "support": 109.0
+                    },
+                    "0.021-Ball": {
+                        "precision": 0.14705882352941177,
+                        "recall": 0.16666666666666666,
+                        "f1-score": 0.15625,
+                        "support": 90.0
+                    },
+                    "0.007-InnerRace": {
+                        "precision": 0.7162162162162162,
+                        "recall": 0.5698924731182796,
+                        "f1-score": 0.6347305389221557,
+                        "support": 93.0
+                    },
+                    "0.014-InnerRace": {
+                        "precision": 0.5,
+                        "recall": 0.33620689655172414,
+                        "f1-score": 0.4020618556701031,
+                        "support": 116.0
+                    },
+                    "0.021-InnerRace": {
+                        "precision": 0.77,
+                        "recall": 0.927710843373494,
+                        "f1-score": 0.8415300546448088,
+                        "support": 83.0
+                    },
+                    "0.007-OuterRace": {
+                        "precision": 0.6480938416422287,
+                        "recall": 0.7809187279151943,
+                        "f1-score": 0.7083333333333334,
+                        "support": 283.0
+                    },
+                    "0.014-OuterRace": {
+                        "precision": 0.6632653061224489,
+                        "recall": 0.6372549019607843,
+                        "f1-score": 0.65,
+                        "support": 102.0
+                    },
+                    "0.021-OuterRace": {
+                        "precision": 0.6461538461538462,
+                        "recall": 0.6961325966850829,
+                        "f1-score": 0.6702127659574468,
+                        "support": 181.0
+                    },
+                    "accuracy": 0.582442748091603,
+                    "macro avg": {
+                        "precision": 0.5501792734164366,
+                        "recall": 0.5378186356739806,
+                        "f1-score": 0.5395291686855339,
+                        "support": 1310.0
+                    },
+                    "weighted avg": {
+                        "precision": 0.5762299289189751,
+                        "recall": 0.582442748091603,
+                        "f1-score": 0.5748935629154187,
+                        "support": 1310.0
+                    }
+                },
+                "auroc": [
+                    0.9511521739130435,
+                    0.8103303558017687,
+                    0.8115332024536128,
+                    0.7679690346083788,
+                    0.9495763423189404,
+                    0.8399974007970888,
+                    0.9953162282381359,
+                    0.9172621894364525,
+                    0.9131362810024672,
+                    0.8906576494135034
+                ]
+            }
+        }
+    }
+}

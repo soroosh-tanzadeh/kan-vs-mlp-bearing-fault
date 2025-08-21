@@ -1,0 +1,14 @@
+*.pyc
+data/dataset
+.env
+checkpoints
+/results/*/models
+
+results/logs
+*.pt
+*.csv
+*.png
+model/0.0_cache_data
+model/0.0_config.yml
+model/0.0_state
+model/history.txt

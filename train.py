@@ -1,0 +1,498 @@
+# train.py
+import os
+import json
+import argparse
+import torch
+import shutil
+import time
+import numpy as np
+from torch.utils.data import DataLoader
+from datasets import CWRU, CWRUCompleteSplit
+from utils.display import (
+    save_history,
+    display_history,
+    display_confusion_matrix_by_pred,
+)
+from utils.validate import validate_model
+from utils.train import train, ensure_dir
+from model_configs import get_model_config
+from utils.callbacks import ModelCheckpoint
+from experiment_configs import create_experiments
+from torch.utils.tensorboard import SummaryWriter
+from sklearn.model_selection import KFold
+from utils.results import save_results
+from torch.multiprocessing.spawn import spawn
+import signal
+from sklearn.preprocessing import MinMaxScaler
+
+# Define constants and labels
+LABELS = [
+    "Normal",
+    "0.007-Ball",
+    "0.014-Ball",
+    "0.021-Ball",
+    "0.007-InnerRace",
+    "0.014-InnerRace",
+    "0.021-InnerRace",
+    "0.007-OuterRace",
+    "0.014-OuterRace",
+    "0.021-OuterRace",
+]
+
+
+def count_parameters(model):
+    return sum(p.numel() for p in model.parameters() if p.requires_grad)
+
+
+def _save_and_visualize_history(history, name, images_path, history_path):
+    """Saves and visualizes the training history."""
+    save_history(history, "acc", f"{history_path}/{name}_acc.csv")
+    save_history(history, "loss", f"{history_path}/{name}_loss.csv")
+    display_history(history, "acc", store=True, model_name=name, store_path=images_path)
+    display_history(
+        history, "loss", store=True, model_name=name, store_path=images_path
+    )
+
+
+def _log_to_summary_writer(
+    summaryWriter,
+    hyperparameters,
+    history,
+    validation_loss,
+    model,
+    experiment_name,
+    figure,
+):
+    """Logs hyperparameters and metrics to TensorBoard."""
+    best_val_acc = np.max(history["val_acc"])
+    summaryWriter.add_hparams(
+        hparam_dict=hyperparameters,
+        metric_dict={
+            "train_acc": np.max(history["train_acc"]),
+            "train_loss": np.min(history["train_loss"]),
+            "val_acc": best_val_acc,
+            "val_loss": validation_loss,
+            "num_params": count_parameters(model),
+        },
+        run_name=experiment_name,
+    )
+    summaryWriter.add_figure("confusion_matrix", figure)
+    summaryWriter.flush()
+    summaryWriter.close()
+
+
+def train_validate_model(
+    model,
+    train_loader,
+    test_loader,
+    name,
+    optimizer,
+    callbacks,
+    epochs,
+    device,
+    hyperparameters,
+    experiment_name,
+):
+    timestamp = time.strftime("%Y-%m-%d_%H:%M:%S")
+    checkpoint_path = f"checkpoints/{experiment_name}/{name}.pt"
+    images_path = f"results/{experiment_name}/images/"
+    history_path = f"results/{experiment_name}/history/"
+
+    checkpoint_cb = ModelCheckpoint(model, checkpoint_path)
+    callbacks.append(checkpoint_cb)
+
+    summaryWriter = SummaryWriter(
+        comment=f"Experiment {experiment_name}",
+        filename_suffix=f"_{experiment_name}_{name}_{timestamp}",
+        log_dir=f"results/logs/{experiment_name}/{name}_{timestamp}",
+    )
+
+    history = train(
+        model=model,
+        epochs=epochs,
+        dataloader_train=train_loader,
+        dataloader_val=test_loader,
+        optimizer=optimizer,
+        callbacks=callbacks,
+        summaryWriter=summaryWriter,
+        criterion=torch.nn.CrossEntropyLoss(),
+        device=device,
+    )
+
+    _save_and_visualize_history(history, name, images_path, history_path)
+
+    shutil.copyfile(
+        checkpoint_path, f"results/models/{name}_{experiment_name}_{timestamp}.pt"
+    )
+
+    y_pred, y_true, validation_loss, metrics = validate_model(
+        model, test_loader, checkpoint_path, device, LABELS
+    )
+
+    figure = display_confusion_matrix_by_pred(
+        y_pred,
+        y_true,
+        labels=LABELS,
+        save=True,
+        normalize=True,
+        model_name=name,
+        decimas=6,
+        store_path=images_path,
+    )
+
+    _log_to_summary_writer(
+        summaryWriter,
+        hyperparameters,
+        history,
+        validation_loss,
+        model,
+        experiment_name,
+        figure,
+    )
+
+    return {
+        "name": name,
+        "validation_accuracy": np.max(history["val_acc"]) * 100,
+        "validation_loss": validation_loss,
+        "num_params": count_parameters(model),
+        "model_path": f"/models/{name}_{experiment_name}_{timestamp}.pt",
+        "acc_plot": f"/{experiment_name}/images/{name}_acc.png",
+        "loss_plot": f"/{experiment_name}/images/{name}_loss.png",
+        "confusion_matrix": f"/{experiment_name}/images/{name}_confusion_matrix.png",
+        "hyperparameters": hyperparameters,
+        "metrics": metrics,
+    }
+
+
+class GracefulKiller:
+    kill_now = False
+
+    def __init__(self):
+        signal.signal(signal.SIGINT, self.exit_gracefully)
+        signal.signal(signal.SIGTERM, self.exit_gracefully)
+
+    def exit_gracefully(self, signum, frame):
+        self.kill_now = True
+
+
+def main(experiments: list[dict]):
+    # Get model configurations
+    nprocs = 1
+    for experiment in experiments:
+        if experiment["scoring_method"] == "cross_validation":
+            spawn(run_cross_validation, nprocs=nprocs, args=(experiment,))
+        else:
+            spawn(run_train_validation, nprocs=nprocs, args=[experiment])
+
+
+def add_noise_data(signal, noise_level):
+    """
+    Adds Gaussian noise to the signal based on the specified noise level.
+
+    Args:
+        signal (np.ndarray): The input signal.
+        noise_level (float): The noise level in dB.
+
+    Returns:
+        np.ndarray: The noisy signal.
+    """
+    snr = 10 ** (noise_level / 10)
+    signal_power = np.mean(signal**2)
+    noise_power = signal_power / snr
+    noise = np.random.normal(0, np.sqrt(noise_power), signal.shape)
+    print(f"Adding noise with SNR: {snr:.2f} (level: {noise_level} dB)")
+
+    return signal + noise
+
+
+def run_cross_validation(i, experiment: dict):
+    num_classes = 10
+    model_configs = get_model_config(num_classes)
+
+    print(f"Running experiment: {experiment['name']}")
+    experiment_name = experiment["name"]
+
+    device = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
+    print(f"Using device: {device}")
+
+    dataset = load_dataset_for_cross_validation(experiment)
+    kfold = KFold(n_splits=5, shuffle=True, random_state=42)
+    results = {}
+
+    ensure_dir(f"results/models")
+
+    for fold, (train_idx, val_idx) in enumerate(kfold.split(dataset)):
+        experiment_name = f"{experiment['name']}_fold_{fold + 1}"
+        ensure_dir(f"checkpoints/{experiment_name}")
+        ensure_dir(f"results/logs")
+        ensure_dir(f"results/{experiment_name}/history")
+        ensure_dir(f"results/{experiment_name}/images")
+
+        print(f"Fold {fold + 1}/{kfold.n_splits}")
+        if experiment["test_with_noise"]:
+            print("Adding noise to test data", dataset.X_train[val_idx].shape)
+            test_subset = add_noise_data(
+                dataset.X_train[val_idx],
+                experiment["test_noise_config"]["snr_dB"],
+            )
+
+            test_set = torch.utils.data.TensorDataset(
+                torch.tensor(test_subset, dtype=torch.float32),
+                torch.tensor(dataset.y_train[val_idx], dtype=torch.long),
+            )
+        else:
+            test_set = torch.utils.data.TensorDataset(
+                torch.tensor(dataset.X_train[val_idx], dtype=torch.float32),
+                torch.tensor(dataset.y_train[val_idx], dtype=torch.long),
+            )
+
+        with_augmentation = experiment["train_augmentation"]
+        if with_augmentation:
+            train_subset = add_noise_data(
+                dataset.X_train[train_idx],
+                experiment["train_noise_config"]["snr_dB"],
+            )
+            train_subset = np.vstack((train_subset, dataset.X_train[train_idx]))
+            y_train_subset = np.hstack(
+                (dataset.y_train[train_idx], dataset.y_train[train_idx])
+            )
+            indeces = np.arange(len(train_subset))
+            np.random.shuffle(indeces)
+            train_subset = train_subset[indeces]
+            y_train_subset = y_train_subset[indeces]
+
+            train_set = torch.utils.data.TensorDataset(
+                torch.tensor(train_subset, dtype=torch.float32),
+                torch.tensor(y_train_subset, dtype=torch.long),
+            )
+        else:
+            train_set = torch.utils.data.TensorDataset(
+                torch.tensor(dataset.X_train[train_idx], dtype=torch.float32),
+                torch.tensor(dataset.y_train[train_idx], dtype=torch.long),
+            )
+
+        train_loader = DataLoader(train_set, batch_size=32, shuffle=True)
+        test_loader = DataLoader(test_set, batch_size=32, shuffle=False)
+
+        print(f"Train set size: {len(train_set)}, Test set size: {len(test_set)}")
+
+        model_name = experiment["model_name"]
+        cfg = model_configs[model_name]
+        model = cfg["model"](**cfg["hyperparameters"]).to(device)
+        optimizer = cfg["optimizer"](model)
+
+        callbacks = []
+        # Create scheduler callbacks based on config
+        if "callbacks" in cfg:
+            callbacks = cfg["callbacks"](optimizer)
+
+        print(
+            f"Training {model_name}, number of parameters: {count_parameters(model):,}"
+        )
+        result = train_validate_model(
+            train_loader=train_loader,
+            test_loader=test_loader,
+            model=model,
+            name=model_name,
+            optimizer=optimizer,
+            callbacks=callbacks,
+            epochs=cfg["epochs"],
+            device=device,
+            hyperparameters=cfg.get("hyperparameters", {}),  # Pass hyperparameters
+            experiment_name=experiment_name,
+        )
+        if not (model_name in results):
+            results[model_name] = []
+        results[model_name].append(result)
+
+        fold += 1
+    save_results(results, experiment_name, cross_validation=True)
+
+
+def run_train_validation(i, experiment: dict):
+    num_classes = 10
+    model_configs = get_model_config(num_classes)
+
+    experiment_name = experiment["name"]
+    # Prepare directories
+    ensure_dir(f"checkpoints/{experiment_name}")
+    ensure_dir("results/logs")
+    ensure_dir(f"results/{experiment_name}/history")
+    ensure_dir(f"results/{experiment_name}/images")
+    ensure_dir(f"results/{experiment_name}/models")
+
+    # Device setup
+    device = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
+    print(f"Using device: {device}")
+
+    if experiment["v2"]:
+        pass
+        # train_set, test_set = load_dataset_v2(experiment)
+        # if experiment["test_with_noise"]:
+        #     test_set.add_noise(**experiment["test_noise_config"])
+        # if experiment["train_augmentation"]:
+        #     train_set.add_noise(**experiment["train_noise_config"])
+
+        # train_loader = DataLoader(train_set, batch_size=32, shuffle=True)
+        # test_loader = DataLoader(test_set, batch_size=32, shuffle=False)
+    else:
+        train_set, test_set = load_datasets(experiment)
+        if experiment["test_with_noise"]:
+            test_set.add_noise_to_test_data(**experiment["test_noise_config"])
+        with_augmentation = experiment["train_augmentation"]
+        if with_augmentation:
+            train_set.add_noise_to_train_data(**experiment["train_noise_config"])
+
+        train_loader = DataLoader(train_set, batch_size=32, shuffle=True)
+        test_loader = DataLoader(test_set, batch_size=32, shuffle=False)
+
+    print(f"Train set size: {len(train_set)}, Test set size: {len(test_set)}")
+
+    results = []
+    model_name = experiment["model_name"]
+    cfg = model_configs[model_name]
+    model = cfg["model"](**cfg["hyperparameters"]).to(device)
+    optimizer = cfg["optimizer"](model)
+    callbacks = []
+    # Create scheduler callbacks based on config
+    if "callbacks" in cfg:
+        callbacks = cfg["callbacks"](optimizer)
+    print(f"Training {model_name}, number of parameters: {count_parameters(model):,}")
+    result = train_validate_model(
+        train_loader=train_loader,
+        test_loader=test_loader,
+        model=model,
+        name=model_name,
+        optimizer=optimizer,
+        callbacks=callbacks,
+        epochs=cfg["epochs"],
+        device=device,
+        hyperparameters=cfg.get("hyperparameters", {}),  # Pass hyperparameters
+        experiment_name=experiment_name,
+    )
+    results.append(result)
+
+    save_results(results, experiment_name)
+
+
+def load_dataset_for_cross_validation(experiment: dict):
+    return CWRU(
+        rdir="./data/dataset/CWRU/",
+        exps=experiment["exps"],
+        rpms=experiment["rpms"],
+        split_ratio=0.0,
+        split="train",
+        seed=44,
+    )
+
+
+def load_dataset_v2(experiment: dict):
+    """
+    Loads the CWRU dataset for training and testing based on the experiment configuration.
+
+    Args:
+        experiment (dict): Experiment configuration
+
+    Returns:
+        tuple: (train_dataset, test_dataset)
+    """
+    return (
+        CWRUCompleteSplit(
+            rdir="./data/dataset/CWRU/",
+            exps=experiment["exps"],
+            rpms=["1797", "1772"],
+            split="train",
+            seed=44,
+        ),
+        CWRUCompleteSplit(
+            rdir="./data/dataset/CWRU/",
+            exps=experiment["exps"],
+            rpms=["1730", "1750"],
+            split="test",
+            seed=44,
+        ),
+    )
+
+
+def load_datasets(experiment: dict):
+    """
+    Loads train and test datasets based on experiment configuration.
+
+    Args:
+        experiment (dict): Experiment configuration
+
+    Returns:
+        tuple: (train_dataset, test_dataset)
+    """
+    return (
+        CWRU(
+            rdir="./data/dataset/CWRU/",
+            exps=experiment["exps"],
+            rpms=experiment["rpms"],
+            split_ratio=0.2,
+            split="train",
+            seed=44,
+        ),
+        CWRU(
+            rdir="./data/dataset/CWRU/",
+            exps=experiment["exps"],
+            rpms=experiment["rpms"],
+            split_ratio=0.2,
+            split="test",
+            seed=44,
+        ),
+    )
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Train bearing fault detection models")
+    parser.add_argument(
+        "-m",
+        "--models",
+        nargs="+",
+        default=[
+            "mlp_transformer_encoder_classifier",
+            "kan_transformer_encoder_classifier",
+        ],
+        help="List of models to train",
+    )
+    parser.add_argument(
+        "--test_with_noise",
+        action="store_true",
+        help="Use noisy data for testing",
+    )
+    parser.add_argument(
+        "--train_augmentation",
+        action="store_true",
+        help="Add noisy data to training set",
+    )
+    parser.add_argument(
+        "--noise_levels",
+        type=float,
+        nargs="+",
+        default=[0.0],
+        help="List of noise levels in snr_dB",
+    )
+    parser.add_argument(
+        "--scoring_method",
+        default="train_validation",
+        choices=["train_validation", "cross_validation"],
+        help="Scoring method",
+    )
+    parser.add_argument(
+        "-e",
+        "--experiment",
+        required=True,
+        help="Experiment name",
+    )
+
+    args = parser.parse_args()
+    experiments = create_experiments(
+        name=args.experiment,
+        test_with_noise=args.test_with_noise,
+        train_augmentation=args.train_augmentation,
+        scoring_method=args.scoring_method,
+        noise_levels=args.noise_levels,
+        models=args.models,
+    )
+    main(experiments)
