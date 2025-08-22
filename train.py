@@ -465,6 +465,13 @@ if __name__ == "__main__":
         default=[
             "mlp_transformer_encoder_classifier",
             "kan_transformer_encoder_classifier",
+            "relu_kan_transformer_encoder_classifier",
+            "mlp_classifier",
+            "kan_classifier",
+            "relu_kan_classifier",
+            "kan_conv_classifier",
+            "mlp_conv_classifier",
+            "relu_kan_conv_classifier",
         ],
         help="List of models to train",
     )
@@ -497,6 +504,11 @@ if __name__ == "__main__":
         required=True,
         help="Experiment name",
     )
+    parser.add_argument(
+        "--v2",
+        action="store_true",
+        help="Use CWRUCompleteSplit dataset version",
+    )
 
     args = parser.parse_args()
     experiments = create_experiments(
@@ -506,5 +518,6 @@ if __name__ == "__main__":
         scoring_method=args.scoring_method,
         noise_levels=args.noise_levels,
         models=args.models,
+        v2=args.v2,
     )
     main(experiments)

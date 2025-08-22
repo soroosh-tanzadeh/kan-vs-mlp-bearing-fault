@@ -31,10 +31,12 @@ def get_model_config(num_classes) -> dict:
         "mlp_transformer_encoder_classifier": get_mlp_transformer_encoder_classifier_model_config(
             num_classes
         ),
+        
         ## Full Connected models
         "mlp_classifier": get_mlp_classifier_model_config(num_classes),
         "kan_classifier": get_kan_classifier_model_config(num_classes),
         "relu_kan_classifier": get_relu_kan_classifier_model_config(num_classes),
+        
         ## Convolutional models
         "kan_conv_classifier": get_kan_conv_classifier_model_config(num_classes),
         "mlp_conv_classifier": get_mlp_conv_classifier_model_config(num_classes),
