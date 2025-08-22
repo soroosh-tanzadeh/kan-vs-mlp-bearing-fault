@@ -98,7 +98,15 @@ class TransformerEncoderBlockKAN(nn.Module):
 
         x = self.layer_norm1(x)
 
-        x_feedforward = self.feedforward.forward(x)
+        if len(x.shape) == 3:
+            batch_size, seq_len, embed_dim = x.shape
+            x_feedforward = x.view(batch_size * seq_len, embed_dim)
+            x_feedforward = self.feedforward.forward(x_feedforward)
+            x_feedforward = x_feedforward.view(batch_size, seq_len, embed_dim)
+
+        else:
+            x_feedforward = self.feedforward.forward(x)
+
         x = x + x_feedforward
 
         x = self.layer_norm2(x)
@@ -137,7 +145,14 @@ class TransformerEncoderBlockReLUKAN(nn.Module):
 
         x = self.layer_norm1(x)
 
-        x_feedforward = self.feedforward(x)
+        if len(x.shape) == 3:
+            batch_size, seq_len, embed_dim = x.shape
+            x_feedforward = x.view(batch_size * seq_len, embed_dim)
+            x_feedforward = self.feedforward.forward(x_feedforward)
+            x_feedforward = x_feedforward.view(batch_size, seq_len, embed_dim)
+        else:
+            x_feedforward = self.feedforward.forward(x)
+
         x = x + x_feedforward
 
         x = self.layer_norm2(x)
@@ -250,13 +265,12 @@ class TransformerEncoderClassifierKAN(nn.Module):
         num_encoders=12,
         num_heads=8,
         encoder_grid_size=5,
-        embedding_hidden_dim=0,
         encoder_spline_order=3,
         classifier_grid_size=5,
         spline_scale=1.0,
         base_scale=1.0,
         classifier_spline_order=3,
-        embedding_model="kan",
+        number_of_channels=2,
     ):
         super().__init__()
         self.embedding_dim = embedding_dim
@@ -270,6 +284,7 @@ class TransformerEncoderClassifierKAN(nn.Module):
             input_dim=input_dim,
             patch_size=patch_size,
             with_class_token=with_class_token,
+            number_of_channels=number_of_channels,
         )
         for i in range(num_encoders):
             setattr(
@@ -355,11 +370,10 @@ class TransformerEncoderClassifierReLUKAN(nn.Module):
         num_encoders=12,
         num_heads=8,
         encoder_grid_size=5,
-        embedding_hidden_dim=0,
         encoder_spline_order=3,
+        number_of_channels=2,
         classifier_grid_size=5,
         classifier_spline_order=3,
-        embedding_model="kan",
     ):
         super().__init__()
         self.embedding_dim = embedding_dim
@@ -372,6 +386,7 @@ class TransformerEncoderClassifierReLUKAN(nn.Module):
             embedding_dim=embedding_dim,
             input_dim=input_dim,
             patch_size=patch_size,
+            number_of_channels=number_of_channels,
             with_class_token=with_class_token,
         )
 

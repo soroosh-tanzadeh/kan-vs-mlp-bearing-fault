@@ -464,14 +464,16 @@ if __name__ == "__main__":
         nargs="+",
         default=[
             "mlp_transformer_encoder_classifier",
-            "kan_transformer_encoder_classifier",
             "relu_kan_transformer_encoder_classifier",
-            "mlp_classifier",
+            "kan_transformer_encoder_classifier",
+            
             "kan_classifier",
             "relu_kan_classifier",
+            "mlp_classifier",
+            
             "kan_conv_classifier",
-            "mlp_conv_classifier",
             "relu_kan_conv_classifier",
+            "mlp_conv_classifier",
         ],
         help="List of models to train",
     )

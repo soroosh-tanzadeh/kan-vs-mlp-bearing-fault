@@ -31,12 +31,10 @@ def get_model_config(num_classes) -> dict:
         "mlp_transformer_encoder_classifier": get_mlp_transformer_encoder_classifier_model_config(
             num_classes
         ),
-        
         ## Full Connected models
         "mlp_classifier": get_mlp_classifier_model_config(num_classes),
         "kan_classifier": get_kan_classifier_model_config(num_classes),
         "relu_kan_classifier": get_relu_kan_classifier_model_config(num_classes),
-        
         ## Convolutional models
         "kan_conv_classifier": get_kan_conv_classifier_model_config(num_classes),
         "mlp_conv_classifier": get_mlp_conv_classifier_model_config(num_classes),
@@ -117,6 +115,7 @@ def get_kan_transformer_encoder_classifier_model_config(num_classes) -> dict:
             "encoder_spline_order": 3,
             "classifier_grid_size": 5,
             "classifier_spline_order": 3,
+            "number_of_channels": 1,
             "num_classes": num_classes,
         },
         "epochs": 32,
@@ -143,6 +142,7 @@ def get_relu_kan_transformer_encoder_classifier_model_config(num_classes) -> dic
             "encoder_spline_order": 3,
             "classifier_grid_size": 10,
             "classifier_spline_order": 3,
+            "number_of_channels": 1,
             "num_classes": num_classes,
         },
         "epochs": 32,
@@ -165,6 +165,7 @@ def get_mlp_transformer_encoder_classifier_model_config(num_classes) -> dict:
             "num_encoders": 4,
             "embedding_dim": 64,
             "feedforward_dim": 32,
+            "number_of_channels": 1,
             "num_classes": num_classes,
         },
         "epochs": 32,
