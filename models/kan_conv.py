@@ -2,7 +2,7 @@ import torch
 import torch.nn.functional as F
 import warnings
 
-# from kan import KANLayer
+from kan import KANLayer
 from .kan_relu import ReLUKANLayer
 
 

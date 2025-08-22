@@ -205,6 +205,33 @@ def add_noise_data(signal, noise_level):
     return signal + noise
 
 
+def scale_data(train_data, test_data):
+    """
+    Scales the training and testing data using Min-Max scaling.
+
+    Args:
+        train_data (np.ndarray): The training data.
+        test_data (np.ndarray): The testing data.
+
+    Returns:
+        tuple: Scaled training and testing data.
+    """
+    scaler = MinMaxScaler()
+    num_samples, num_channels, signal_length = train_data.shape
+    train_data_reshaped = train_data.reshape(num_samples, -1)
+    test_data_reshaped = test_data.reshape(test_data.shape[0], -1)
+
+    scaler.fit(train_data_reshaped)
+    train_data_scaled = scaler.transform(train_data_reshaped).reshape(
+        num_samples, num_channels, signal_length
+    )
+    test_data_scaled = scaler.transform(test_data_reshaped).reshape(
+        test_data.shape[0], num_channels, signal_length
+    )
+
+    return train_data_scaled, test_data_scaled
+
+
 def run_cross_validation(i, experiment: dict):
     num_classes = 10
     model_configs = get_model_config(num_classes)
@@ -217,6 +244,7 @@ def run_cross_validation(i, experiment: dict):
 
     dataset = load_dataset_for_cross_validation(experiment)
     dataset.X_train = dataset.X_train[:, 1, :].view(dataset.X_train.shape[0], 1, -1)
+
     kfold = KFold(n_splits=5, shuffle=True, random_state=42)
     results = {}
 
@@ -229,34 +257,35 @@ def run_cross_validation(i, experiment: dict):
         ensure_dir(f"results/{experiment_name}/history")
         ensure_dir(f"results/{experiment_name}/images")
 
+        X_train, X_test = dataset.X_train[train_idx], dataset.X_train[val_idx]
+        y_train, y_test = dataset.y_train[train_idx], dataset.y_train[val_idx]
+
+        if experiment["model_name"].startswith("kan"):
+            X_train, X_test = scale_data(X_train, X_test)
         print(f"Fold {fold + 1}/{kfold.n_splits}")
         if experiment["test_with_noise"]:
-            print("Adding noise to test data", dataset.X_train[val_idx].shape)
+            print("Adding noise to test data", X_test.shape)
             test_subset = add_noise_data(
-                dataset.X_train[val_idx],
-                experiment["test_noise_config"]["snr_dB"],
+                X_test, experiment["test_noise_config"]["snr_dB"]
             )
 
             test_set = torch.utils.data.TensorDataset(
                 torch.tensor(test_subset, dtype=torch.float32),
-                torch.tensor(dataset.y_train[val_idx], dtype=torch.long),
+                torch.tensor(y_test, dtype=torch.long),
             )
         else:
             test_set = torch.utils.data.TensorDataset(
-                torch.tensor(dataset.X_train[val_idx], dtype=torch.float32),
-                torch.tensor(dataset.y_train[val_idx], dtype=torch.long),
+                torch.tensor(X_test, dtype=torch.float32),
+                torch.tensor(y_test, dtype=torch.long),
             )
 
         with_augmentation = experiment["train_augmentation"]
         if with_augmentation:
             train_subset = add_noise_data(
-                dataset.X_train[train_idx],
-                experiment["train_noise_config"]["snr_dB"],
+                X_train, experiment["train_noise_config"]["snr_dB"]
             )
-            train_subset = np.vstack((train_subset, dataset.X_train[train_idx]))
-            y_train_subset = np.hstack(
-                (dataset.y_train[train_idx], dataset.y_train[train_idx])
-            )
+            train_subset = np.vstack((train_subset, X_train))
+            y_train_subset = np.hstack((y_train, y_train))
             indeces = np.arange(len(train_subset))
             np.random.shuffle(indeces)
             train_subset = train_subset[indeces]
@@ -268,8 +297,8 @@ def run_cross_validation(i, experiment: dict):
             )
         else:
             train_set = torch.utils.data.TensorDataset(
-                torch.tensor(dataset.X_train[train_idx], dtype=torch.float32),
-                torch.tensor(dataset.y_train[train_idx], dtype=torch.long),
+                torch.tensor(X_train, dtype=torch.float32),
+                torch.tensor(y_train, dtype=torch.long),
             )
 
         train_loader = DataLoader(train_set, batch_size=32, shuffle=True)
@@ -466,11 +495,9 @@ if __name__ == "__main__":
             "mlp_transformer_encoder_classifier",
             "relu_kan_transformer_encoder_classifier",
             "kan_transformer_encoder_classifier",
-            
             "kan_classifier",
             "relu_kan_classifier",
             "mlp_classifier",
-            
             "kan_conv_classifier",
             "relu_kan_conv_classifier",
             "mlp_conv_classifier",
