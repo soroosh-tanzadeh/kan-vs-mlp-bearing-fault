@@ -7,7 +7,7 @@ import shutil
 import time
 import numpy as np
 from torch.utils.data import DataLoader
-from datasets import CWRU, CWRUCompleteSplit
+from datasets import CWRU
 from utils.display import (
     save_history,
     display_history,
@@ -22,8 +22,11 @@ from torch.utils.tensorboard import SummaryWriter
 from sklearn.model_selection import KFold
 from utils.results import save_results
 from torch.multiprocessing.spawn import spawn
+from sklearn.model_selection import train_test_split
 import signal
 from sklearn.preprocessing import MinMaxScaler
+
+train_seed = 42
 
 # Define constants and labels
 LABELS = [
@@ -97,6 +100,12 @@ def train_validate_model(
     checkpoint_path = f"checkpoints/{experiment_name}/{name}.pt"
     images_path = f"results/{experiment_name}/images/"
     history_path = f"results/{experiment_name}/history/"
+
+    # Prepare directories
+    ensure_dir(f"checkpoints/{experiment_name}")
+    ensure_dir(images_path)
+    ensure_dir(history_path)
+    ensure_dir(f"results/{experiment_name}/models")
 
     checkpoint_cb = ModelCheckpoint(model, checkpoint_path)
     callbacks.append(checkpoint_cb)
@@ -243,7 +252,7 @@ def run_cross_validation(i, experiment: dict):
     print(f"Using device: {device}")
 
     dataset = load_dataset_for_cross_validation(experiment)
-    dataset.X_train = dataset.X_train[:, 1, :].view(dataset.X_train.shape[0], 1, -1)
+    dataset.X = dataset.X[:, 1, :].view(dataset.X.shape[0], 1, -1)
 
     kfold = KFold(n_splits=5, shuffle=True, random_state=42)
     results = {}
@@ -251,14 +260,14 @@ def run_cross_validation(i, experiment: dict):
     ensure_dir(f"results/models")
 
     for fold, (train_idx, val_idx) in enumerate(kfold.split(dataset)):
-        experiment_name = f"{experiment['name']}_fold_{fold + 1}"
-        ensure_dir(f"checkpoints/{experiment_name}")
+        fold_experiment_name = f"{experiment['name']}_fold_{fold + 1}"
+        ensure_dir(f"checkpoints/{fold_experiment_name}")
         ensure_dir(f"results/logs")
-        ensure_dir(f"results/{experiment_name}/history")
-        ensure_dir(f"results/{experiment_name}/images")
+        ensure_dir(f"results/{fold_experiment_name}/history")
+        ensure_dir(f"results/{fold_experiment_name}/images")
 
-        X_train, X_test = dataset.X_train[train_idx], dataset.X_train[val_idx]
-        y_train, y_test = dataset.y_train[train_idx], dataset.y_train[val_idx]
+        X_train, X_test = dataset.X[train_idx], dataset.X[val_idx]
+        y_train, y_test = dataset.y[train_idx], dataset.y[val_idx]
 
         if experiment["model_name"].startswith("kan"):
             X_train, X_test = scale_data(X_train, X_test)
@@ -329,7 +338,7 @@ def run_cross_validation(i, experiment: dict):
             epochs=cfg["epochs"],
             device=device,
             hyperparameters=cfg.get("hyperparameters", {}),  # Pass hyperparameters
-            experiment_name=experiment_name,
+            experiment_name=fold_experiment_name,
         )
         if not (model_name in results):
             results[model_name] = []
@@ -355,62 +364,85 @@ def run_train_validation(i, experiment: dict):
     device = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
     print(f"Using device: {device}")
 
-    if experiment["v2"]:
-        train_set, test_set = load_dataset_v2(experiment)
-        ## Select DE channel only
-        train_set.X = train_set.X[:, 1, :]
-        test_set.X = test_set.X[:, 1, :]
-
-        if experiment["test_with_noise"]:
-            test_set.add_noise(**experiment["test_noise_config"])
-        if experiment["train_augmentation"]:
-            train_set.add_noise(**experiment["train_noise_config"])
-
-        train_loader = DataLoader(train_set, batch_size=32, shuffle=True)
-        test_loader = DataLoader(test_set, batch_size=32, shuffle=False)
-        print(f"Train set size: {len(train_set)}, Test set size: {len(test_set)}")
-    else:
-        train_set, test_set = load_datasets(experiment)
-        # ## Select DE channel only
-        train_set.X_train = np.expand_dims(train_set.X_train[:, 1, :], axis=1)
-        test_set.X_test = np.expand_dims(test_set.X_test[:, 1, :], axis=1)
-
-        print(
-            f"train_set shape: {train_set.X_train.shape}, test_set shape: {test_set.X_test.shape}"
-        )
-
-        if experiment["test_with_noise"]:
-            test_set.add_noise_to_test_data(**experiment["test_noise_config"])
-        with_augmentation = experiment["train_augmentation"]
-        if with_augmentation:
-            train_set.add_noise_to_train_data(**experiment["train_noise_config"])
-
-        train_loader = DataLoader(train_set, batch_size=32, shuffle=True)
-        test_loader = DataLoader(test_set, batch_size=32, shuffle=False)
-        print(f"Train set size: {len(train_set)}, Test set size: {len(test_set)}")
-
     results = []
+
+    dataset = load_dataset(experiment)
+
     model_name = experiment["model_name"]
     cfg = model_configs[model_name]
-    model = cfg["model"](**cfg["hyperparameters"]).to(device)
-    optimizer = cfg["optimizer"](model)
-    callbacks = []
-    # Create scheduler callbacks based on config
-    if "callbacks" in cfg:
-        callbacks = cfg["callbacks"](optimizer)
-    print(f"Training {model_name}, number of parameters: {count_parameters(model):,}")
-    result = train_validate_model(
-        train_loader=train_loader,
-        test_loader=test_loader,
-        model=model,
-        name=model_name,
-        optimizer=optimizer,
-        callbacks=callbacks,
-        epochs=cfg["epochs"],
-        device=device,
-        hyperparameters=cfg.get("hyperparameters", {}),  # Pass hyperparameters
-        experiment_name=experiment_name,
-    )
+
+    split_results = []
+    for i in range(experiment["number_of_random_splits"]):
+
+        model = cfg["model"](**cfg["hyperparameters"]).to(device)
+        optimizer = cfg["optimizer"](model)
+        callbacks = []
+        # Create scheduler callbacks based on config
+        if "callbacks" in cfg:
+            callbacks = cfg["callbacks"](optimizer)
+        print(
+            f"Training {model_name}, number of parameters: {count_parameters(model):,}"
+        )
+
+        X_train, X_test, y_train, y_test = train_test_split(
+            dataset.X, dataset.y, test_size=0.2, shuffle=True
+        )
+
+        # ## Select DE channel only
+        X_train = np.expand_dims(X_train[:, 1, :], axis=1)
+        X_test = np.expand_dims(X_test[:, 1, :], axis=1)
+        print(f"train_set shape: {X_train.shape}, test_set shape: {y_train.shape}")
+
+        if experiment["test_with_noise"]:
+            X_test = add_noise_data(X_test, experiment["test_noise_config"]["snr_dB"])
+        with_augmentation = experiment["train_augmentation"]
+        if with_augmentation:
+            X_train_noisy = add_noise_data(
+                X_train, experiment["train_noise_config"]["snr_dB"]
+            )
+            X_train = np.vstack((X_train_noisy, X_train))
+            y_train = np.hstack((y_train, y_train))
+            indeces = np.arange(len(X_train))
+            np.random.shuffle(indeces)
+            X_train = X_train[indeces]
+            y_train = y_train[indeces]
+
+        train_set = torch.utils.data.TensorDataset(
+            torch.tensor(X_train, dtype=torch.float32),
+            torch.tensor(y_train, dtype=torch.long),
+        )
+        test_set = torch.utils.data.TensorDataset(
+            torch.tensor(X_test, dtype=torch.float32),
+            torch.tensor(y_test, dtype=torch.long),
+        )
+        train_loader = DataLoader(train_set, batch_size=32, shuffle=True)
+        test_loader = DataLoader(test_set, batch_size=32, shuffle=False)
+        print(f"Train set size: {len(train_set)}, Test set size: {len(test_set)}")
+
+        result_split = train_validate_model(
+            train_loader=train_loader,
+            test_loader=test_loader,
+            model=model,
+            name=model_name,
+            optimizer=optimizer,
+            callbacks=callbacks,
+            epochs=cfg["epochs"],
+            device=device,
+            hyperparameters=cfg.get("hyperparameters", {}),  # Pass hyperparameters
+            experiment_name=f"{experiment_name}_{i}",
+        )
+        split_results.append(result_split)
+
+    result = {
+        "name": model_name,
+        "validation_accuracy": np.mean(
+            [res["validation_accuracy"] for res in split_results]
+        ),
+        "validation_loss": np.mean([res["validation_loss"] for res in split_results]),
+        "num_params": count_parameters(model),
+        "details": split_results,
+    }
+
     results.append(result)
 
     save_results(results, experiment_name)
@@ -427,35 +459,7 @@ def load_dataset_for_cross_validation(experiment: dict):
     )
 
 
-def load_dataset_v2(experiment: dict):
-    """
-    Loads the CWRU dataset for training and testing based on the experiment configuration.
-
-    Args:
-        experiment (dict): Experiment configuration
-
-    Returns:
-        tuple: (train_dataset, test_dataset)
-    """
-    return (
-        CWRUCompleteSplit(
-            rdir="./data/dataset/CWRU/",
-            exps=experiment["exps"],
-            rpms=["1797", "1772"],
-            split="train",
-            seed=44,
-        ),
-        CWRUCompleteSplit(
-            rdir="./data/dataset/CWRU/",
-            exps=experiment["exps"],
-            rpms=["1730", "1750"],
-            split="test",
-            seed=44,
-        ),
-    )
-
-
-def load_datasets(experiment: dict):
+def load_dataset(experiment: dict):
     """
     Loads train and test datasets based on experiment configuration.
 
@@ -465,23 +469,13 @@ def load_datasets(experiment: dict):
     Returns:
         tuple: (train_dataset, test_dataset)
     """
-    return (
-        CWRU(
-            rdir="./data/dataset/CWRU/",
-            exps=experiment["exps"],
-            rpms=experiment["rpms"],
-            split_ratio=0.2,
-            split="train",
-            seed=44,
-        ),
-        CWRU(
-            rdir="./data/dataset/CWRU/",
-            exps=experiment["exps"],
-            rpms=experiment["rpms"],
-            split_ratio=0.2,
-            split="test",
-            seed=44,
-        ),
+    return CWRU(
+        rdir="./data/dataset/CWRU/",
+        exps=experiment["exps"],
+        rpms=experiment["rpms"],
+        split_ratio=0.2,
+        split="train",
+        seed=None,
     )
 
 
@@ -534,9 +528,10 @@ if __name__ == "__main__":
         help="Experiment name",
     )
     parser.add_argument(
-        "--v2",
-        action="store_true",
-        help="Use CWRUCompleteSplit dataset version",
+        "--random_splits",
+        type=int,
+        default=1,
+        help="Number of random splits",
     )
 
     args = parser.parse_args()
@@ -547,6 +542,6 @@ if __name__ == "__main__":
         scoring_method=args.scoring_method,
         noise_levels=args.noise_levels,
         models=args.models,
-        v2=args.v2,
+        number_of_random_splits=args.random_splits,
     )
     main(experiments)

@@ -12,6 +12,7 @@
 - [Model Architectures and Results](#model-architectures-and-results)
 - [Usage](#usage)
 - [Project Structure](#project-structure)
+
 ---
 
 ## Description
@@ -66,6 +67,7 @@ We use the CWRU Bearing Dataset with 10 fault conditions covering drive-end sign
 ### Data Preprocessing
 
 The dataset is automatically downloaded and preprocessed:
+
 - Segment each time series into 2048-sample windows
 - Apply train/test split with configurable ratio
 - Optional noise augmentation for robustness testing
@@ -153,7 +155,8 @@ The project implements various fusion strategies for bearing fault diagnosis:
 5. **Transformer Encoder** - Transformer-based classifiers
 
 ### Performance Results
-Check over [here](https://research-bearing-fault.s3.ir-thr-at1.arvanstorage.ir/index.html) 
+
+Check over [here](https://research-bearing-fault.s3.ir-thr-at1.arvanstorage.ir/index.html)
 
 ### Key Findings
 
@@ -165,6 +168,7 @@ Check over [here](https://research-bearing-fault.s3.ir-thr-at1.arvanstorage.ir/i
 ### Experiment Configurations
 
 The project supports multiple experiment configurations:
+
 - **Simple**: Basic train/test split
 - **Cross Validation**: K-fold cross-validation
 - **Noise Augmentation**: Training with noise injection
@@ -174,6 +178,7 @@ The project supports multiple experiment configurations:
 ### Visualization
 
 Results include comprehensive visualizations:
+
 - Training/validation accuracy and loss curves
 - Confusion matrices
 - Model architecture diagrams
@@ -187,3 +192,12 @@ python webserver.py
 ```
 
 Then visit `http://localhost:8000` to view the results dashboard.
+
+## Credits:
+
+### Data Split And Preprocessing
+
+- https://github.com/JvdHoogen/paderborn_bearing
+- https://github.com/HungVu307/Few-shot-via-ensembling-Transformer-with-Mahalanobis-distance
+- https://www02.smt.ufrj.br/~offshore/mfs/page_01.html#SEC1
+- https://github.com/amirberenji1995/damavand/blob/main/damavand/datasets/digestors.py

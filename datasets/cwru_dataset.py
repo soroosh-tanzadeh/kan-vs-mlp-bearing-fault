@@ -33,6 +33,9 @@ faults_idx = {
 }
 
 
+FOLDER = "cwru-dataset"
+
+
 def get_class_name(label):
     if label == 0:
         return "Normal"
@@ -142,7 +145,7 @@ class CWRU(Dataset):
                 exit(1)
 
     def _load_data(self, rdir, infos):
-        if self._load_preprocessed(whole_data=(self.split_ratio == 0.0)):
+        if self._load_preprocessed():
             return
 
         X = np.zeros((0, self.window_size, 2))
@@ -181,194 +184,49 @@ class CWRU(Dataset):
             y.extend([get_class(info[0], info[2]) for _ in range(len(clips))])
 
         X = X.reshape(-1, 2, self.window_size)
-        if self.split_ratio == 0.0:
-            self.X_train = X
-            self.y_train = np.array(y)
-        else:
-            if self.split == "train":
-                # X_train, X_test, y_train, y_test
-                self.X_train, _, self.y_train, _ = train_test_split(
-                    X,
-                    np.array(y),
-                    test_size=self.split_ratio,
-                    random_state=self.seed,
-                )
-            else:
-                _, self.X_test, _, self.y_test = train_test_split(
-                    X,
-                    np.array(y),
-                    test_size=self.split_ratio,
-                    random_state=self.seed,
-                )
 
-        self.presist(whole_data=(self.split_ratio == 0.0))
+        self.X = X
+        self.y = np.array(y)
+
+        self.presist()
 
     def ensure_dir(self, path):
         if not os.path.exists(path):
             os.makedirs(path)
 
-    def _load_preprocessed(self, whole_data=False):
-        if whole_data:
-            if not os.path.exists(
-                os.path.join(self.rdir, "whole-data", "X_train.npy")
-            ) or not os.path.exists(
-                os.path.join(self.rdir, "whole-data", "y_train.npy")
-            ):
-                return False
-
-            print("Loading preprocessed data...")
-            self.X_train = np.load(os.path.join(self.rdir, "whole-data", "X_train.npy"))
-            self.y_train = np.load(os.path.join(self.rdir, "whole-data", "y_train.npy"))
-            return True
-
-        ## All train/test split files must be present
-        X_train_file = os.path.join(self.rdir, "train", "X_train.npy")
-        X_test_file = os.path.join(self.rdir, "test", "X_test.npy")
-        y_train_file = os.path.join(self.rdir, "train", "y_train.npy")
-        y_test_file = os.path.join(self.rdir, "test", "y_test.npy")
-        if (
-            not (os.path.exists(X_train_file))
-            or not (os.path.exists(X_test_file))
-            or not (os.path.exists(y_train_file))
-            or not (os.path.exists(y_test_file))
-        ):
+    def _load_preprocessed(self):
+        if not os.path.exists(
+            os.path.join(self.rdir, FOLDER, "X.npy")
+        ) or not os.path.exists(os.path.join(self.rdir, FOLDER, "y.npy")):
             return False
-
-        if self.split == "train":
-            self.X_train = np.load(os.path.join(self.rdir, "train", "X_train.npy"))
-            self.y_train = np.load(os.path.join(self.rdir, "train", "y_train.npy"))
-        else:
-            self.X_test = np.load(os.path.join(self.rdir, "test", "X_test.npy"))
-            self.y_test = np.load(os.path.join(self.rdir, "test", "y_test.npy"))
-
+        print("Loading preprocessed data...")
+        self.X = np.load(os.path.join(self.rdir, FOLDER, "X.npy"))
+        self.y = np.load(os.path.join(self.rdir, FOLDER, "y.npy"))
         return True
 
-    def presist(self, whole_data=False):
-        if whole_data:
-            self.ensure_dir(os.path.join(self.rdir, "whole-data"))
-            np.save(os.path.join(self.rdir, "whole-data", "X_train.npy"), self.X_train)
-            np.save(os.path.join(self.rdir, "whole-data", "y_train.npy"), self.y_train)
-            return
-
-        if self.split == "train":
-            self.ensure_dir(os.path.join(self.rdir, "train"))
-            np.save(os.path.join(self.rdir, "train", "X_train.npy"), self.X_train)
-            np.save(os.path.join(self.rdir, "train", "y_train.npy"), self.y_train)
-        else:
-            self.ensure_dir(os.path.join(self.rdir, "test"))
-            np.save(os.path.join(self.rdir, "test", "X_test.npy"), self.X_test)
-            np.save(os.path.join(self.rdir, "test", "y_test.npy"), self.y_test)
+    def presist(self):
+        self.ensure_dir(os.path.join(self.rdir, FOLDER))
+        np.save(os.path.join(self.rdir, "test", "X.npy"), self.X)
+        np.save(os.path.join(self.rdir, "test", "y.npy"), self.y)
 
     def _shuffle(self):
-        if self.split == "train":
-            # Shuffle Training samples
-            indices = np.arange(len(self.X_train))
-            np.random.seed(0)
-            np.random.shuffle(indices)
-            self.X_train = self.X_train[indices]
-            self.y_train = np.array(tuple(self.y_train[i] for i in indices))
-        else:
-            # Shuffle Test samples
-            indices = np.arange(len(self.X_test))
-            np.random.seed(0)
-            np.random.shuffle(indices)
-            self.X_test = self.X_test[indices]
-            self.y_test = np.array(tuple(self.y_test[i] for i in indices))
-
-    def add_noise_to_train_data(self, snr_dB=6.0, seed=44):
-        # Calculate the noise power based on SNR
-        ## P=10^{\frac{L_{P}}{10}} * P_{0}
-        """
-        Add Gaussian noise to the training data.
-
-        Parameters
-        ----------
-        snr_dB : float
-            Signal-to-noise ratio in decibels.
-        noise_amplitude : float
-            Amplitude of the added noise.
-
-        Notes
-        -----
-        The noise power is calculated as 1 / (10 ** (snr_dB / 10)).
-
-        The added noise is drawn from a standard normal distribution and is
-        scaled by the amplitude and noise power.
-
-        The training data is then shuffled to ensure that the noisy samples are
-        distributed evenly.
-        """
-        if self.split != "train":
-            raise ValueError("Can only add noise to training data.")
-
-        np.random.seed(seed)
-        signal = self.X_train
-        signal_power = np.mean(signal**2)
-        noise_power = signal_power * (10 ** -(snr_dB / 10))
-        noise_std = np.sqrt(noise_power)
-        noise = np.random.normal(0, noise_std, signal.shape)
-        X_train_with_noise = signal + noise
-
-        self.X_train = np.vstack((self.X_train, X_train_with_noise))
-        self.y_train = np.hstack((self.y_train, self.y_train))
-        self._shuffle()
-
-    def add_noise_to_test_data(self, snr_dB=1.0, seed=44):
-        # Calculate the noise power based on SNR
-        ## P=10^{\frac{L_{P}}{10}} * P_{0}
-        """
-        Add Gaussian noise to the test data.
-
-        Parameters
-        ----------
-        snr_dB : float, optional
-            Signal-to-noise ratio in decibels. The default is 1.0.
-        noise_amplitude : float, optional
-            Amplitude of the added noise. The default is 1.0.
-
-        Notes
-        -----
-        The noise power is calculated as 1 / (10 ** (snr_dB / 10)).
-
-        The added noise is drawn from a standard normal distribution and is
-        scaled by the amplitude and noise power.
-
-        The test data is not shuffled after adding noise.
-        """
-        if self.split != "test":
-            raise ValueError("Can only add noise to test data.")
-
-        np.random.seed(seed)
-        signal = self.X_test
-        signal_power = np.mean(signal**2)
-        noise_power = signal_power * (10 ** -(snr_dB / 10))
-        noise_std = np.sqrt(noise_power)
-
-        noise = np.random.normal(0, noise_std, signal.shape)
-        self.X_test = signal + noise
+        indices = np.arange(len(self.X))
+        np.random.shuffle(indices)
+        self.X = self.X[indices]
+        self.y = np.array(tuple(self.y[i] for i in indices))
 
     def __len__(self):
-        if self.split == "train":
-            return len(self.X_train)
-        else:
-            return len(self.X_test)
+        return len(self.X)
 
     def __getitem__(self, index):
-        if self.split == "train":
-            return (
-                torch.tensor(self.X_train[index]).float(),
-                torch.tensor(self.y_train[index]).long(),
-            )
-        else:
-            return (
-                torch.tensor(self.X_test[index]).float(),
-                torch.tensor(self.y_test[index]).long(),
-            )
+        return (
+            torch.tensor(self.X[index]).float(),
+            torch.tensor(self.y[index]).long(),
+        )
 
     def __repr__(self):
         fmt_str = "Dataset " + self.__class__.__name__ + "\n"
         fmt_str += "    Number of datapoints: {}\n".format(self.__len__())
-        fmt_str += "    Split: {}\n".format(tmp)
         fmt_str += "    Root Location: {}\n".format(self.root)
         return fmt_str
 

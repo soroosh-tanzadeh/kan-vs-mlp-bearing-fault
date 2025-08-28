@@ -5,7 +5,7 @@ def create_experiments(
     scoring_method: str,
     noise_levels: list[float] = [0.0],
     models: list[str] = [],
-    v2: bool = False,
+    number_of_random_splits: int = 1,
 ) -> list[dict]:
     experiments = []
     for noise_level in noise_levels:
@@ -15,6 +15,7 @@ def create_experiments(
                 {
                     "name": experiment_name,
                     "model_name": model_name,
+                    "number_of_random_splits": number_of_random_splits,
                     "test_with_noise": test_with_noise,
                     "test_noise_config": {
                         "snr_dB": noise_level,
@@ -23,7 +24,6 @@ def create_experiments(
                     "train_noise_config": {
                         "snr_dB": noise_level,
                     },
-                    "v2": v2,
                     "rpms": ["1730", "1750", "1772", "1797"],
                     "exps": ["12DriveEndFault"],
                     "scoring_method": scoring_method,

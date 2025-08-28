@@ -1,0 +1,110 @@
+{
+    "models": {
+        "relu_kan_conv_classifier": {
+            "name": "relu_kan_conv_classifier",
+            "validation_accuracy": 20.0,
+            "validation_loss": 2.2083261013031006,
+            "num_params": 8471050,
+            "model_path": "/models/relu_kan_conv_classifier_no_noise_baseline_noise_0.0_relu_kan_conv_classifier_2025-08-22_12:53:53.pt",
+            "acc_plot": "/no_noise_baseline_noise_0.0_relu_kan_conv_classifier/images/relu_kan_conv_classifier_acc.png",
+            "loss_plot": "/no_noise_baseline_noise_0.0_relu_kan_conv_classifier/images/relu_kan_conv_classifier_loss.png",
+            "confusion_matrix": "/no_noise_baseline_noise_0.0_relu_kan_conv_classifier/images/relu_kan_conv_classifier_confusion_matrix.png",
+            "hyperparameters": {
+                "hidden_dim": 512,
+                "input_dim_per_channel": 2048,
+                "spline_order": 3,
+                "grid_size": 5,
+                "num_classes": 10
+            },
+            "metrics": {
+                "classification_report": {
+                    "Normal": {
+                        "precision": 0.2,
+                        "recall": 1.0,
+                        "f1-score": 0.33333333333333337,
+                        "support": 156.0
+                    },
+                    "0.007-Ball": {
+                        "precision": 0.0,
+                        "recall": 0.0,
+                        "f1-score": 0.0,
+                        "support": 47.0
+                    },
+                    "0.014-Ball": {
+                        "precision": 0.0,
+                        "recall": 0.0,
+                        "f1-score": 0.0,
+                        "support": 54.0
+                    },
+                    "0.021-Ball": {
+                        "precision": 0.0,
+                        "recall": 0.0,
+                        "f1-score": 0.0,
+                        "support": 49.0
+                    },
+                    "0.007-InnerRace": {
+                        "precision": 0.0,
+                        "recall": 0.0,
+                        "f1-score": 0.0,
+                        "support": 42.0
+                    },
+                    "0.014-InnerRace": {
+                        "precision": 0.0,
+                        "recall": 0.0,
+                        "f1-score": 0.0,
+                        "support": 39.0
+                    },
+                    "0.021-InnerRace": {
+                        "precision": 0.0,
+                        "recall": 0.0,
+                        "f1-score": 0.0,
+                        "support": 46.0
+                    },
+                    "0.007-OuterRace": {
+                        "precision": 0.0,
+                        "recall": 0.0,
+                        "f1-score": 0.0,
+                        "support": 156.0
+                    },
+                    "0.014-OuterRace": {
+                        "precision": 0.0,
+                        "recall": 0.0,
+                        "f1-score": 0.0,
+                        "support": 43.0
+                    },
+                    "0.021-OuterRace": {
+                        "precision": 0.0,
+                        "recall": 0.0,
+                        "f1-score": 0.0,
+                        "support": 148.0
+                    },
+                    "accuracy": 0.2,
+                    "macro avg": {
+                        "precision": 0.02,
+                        "recall": 0.1,
+                        "f1-score": 0.03333333333333334,
+                        "support": 780.0
+                    },
+                    "weighted avg": {
+                        "precision": 0.04,
+                        "recall": 0.2,
+                        "f1-score": 0.06666666666666668,
+                        "support": 780.0
+                    }
+                },
+                "auroc": [
+                    0.5,
+                    0.5,
+                    0.5,
+                    0.5,
+                    0.5,
+                    0.5,
+                    0.5,
+                    0.5,
+                    0.5,
+                    0.5
+                ]
+            }
+        }
+    }
+}

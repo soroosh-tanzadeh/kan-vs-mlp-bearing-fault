@@ -95,7 +95,7 @@ def evaluate_model(model, model_name, device):
     test_loader = DataLoader(test_set, batch_size=32, shuffle=False)
     print(f"Train set size: {len(train_set)}, Test set size: {len(test_set)}")
     print(
-        f"Train Labels: {np.unique(train_set.y_train)}, Test Labels: {np.unique(test_set.y_test)}"
+        f"Train Labels: {np.unique(train_set.y)}, Test Labels: {np.unique(test_set.y_test)}"
     )
 
     cfg = get_model_config(number_of_classes)[model_name]
