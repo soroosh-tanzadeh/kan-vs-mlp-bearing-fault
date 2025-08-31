@@ -38,7 +38,9 @@ def get_model_config(num_classes) -> dict:
         ## Convolutional models
         "kan_conv_classifier": get_kan_conv_classifier_model_config(num_classes),
         "mlp_conv_classifier": get_mlp_conv_classifier_model_config(num_classes),
-        "relu_kan_conv_classifier": get_relu_kan_classifier_model_config(num_classes),
+        "relu_kan_conv_classifier": get_relu_kan_conv_classifier_model_config(
+            num_classes
+        ),
     }
 
 

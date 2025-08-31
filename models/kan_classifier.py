@@ -22,7 +22,7 @@ class KANClassifier(nn.Module):
             scale_sp=1.0,
             base_fun=torch.nn.SiLU(),
             grid_eps=0.01,
-            grid_range=[0, 2048],
+            grid_range=[0, 1],
         )
 
         self.classifier = KANLayer(
@@ -33,7 +33,7 @@ class KANClassifier(nn.Module):
             scale_sp=1.0,
             base_fun=torch.nn.SiLU(),
             grid_eps=0.01,
-            grid_range=[-1, 1],
+            grid_range=[0, 1],
         )
 
     def forward(self, x):

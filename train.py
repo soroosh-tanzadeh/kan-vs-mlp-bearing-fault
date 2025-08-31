@@ -388,6 +388,11 @@ def run_train_validation(i, experiment: dict):
             dataset.X, dataset.y, test_size=0.2, shuffle=True
         )
 
+        if experiment["model_name"].startswith("kan") or experiment[
+            "model_name"
+        ].startswith("relu_kan"):
+            X_train, X_test = scale_data(X_train, X_test)
+
         # ## Select DE channel only
         X_train = np.expand_dims(X_train[:, 1, :], axis=1)
         X_test = np.expand_dims(X_test[:, 1, :], axis=1)

@@ -16,13 +16,13 @@ class MlpConvClassifierModel(nn.Module):
         """
         super().__init__()
         self.block1 = nn.Sequential(
-            nn.Conv1d(num_channels, 8, 12, padding="same"), nn.ReLU(), nn.MaxPool1d(2)
+            nn.Conv1d(num_channels, 8, 13, padding="same"), nn.ReLU(), nn.MaxPool1d(2)
         )  # (1024, 16)
         self.block2 = nn.Sequential(
-            nn.Conv1d(8, 16, 8, padding="same"), nn.ReLU(), nn.MaxPool1d(2)
+            nn.Conv1d(8, 16, 9, padding="same"), nn.ReLU(), nn.MaxPool1d(2)
         )  # (512, 32)
         self.block3 = nn.Sequential(
-            nn.Conv1d(16, 32, 6, padding="same"), nn.ReLU(), nn.MaxPool1d(2)
+            nn.Conv1d(16, 32, 7, padding="same"), nn.ReLU(), nn.MaxPool1d(2)
         )  # (256, 64)
         self.block4 = nn.Sequential(
             nn.Conv1d(32, 64, 3, padding="same"), nn.ReLU(), nn.MaxPool1d(2)

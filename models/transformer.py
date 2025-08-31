@@ -85,7 +85,7 @@ class TransformerEncoderBlockKAN(nn.Module):
             scale_base_mu=base_scale,
             base_fun=torch.nn.SiLU() if base_scale > 0.0 else zeroFunction,
             grid_eps=0.01,
-            grid_range=[-1, 1],
+            grid_range=[0, 1],
         )
         self.feedforward.speed(True)
         if spline_scale == 0.0:
@@ -313,7 +313,7 @@ class TransformerEncoderClassifierKAN(nn.Module):
             scale_base_sigma=base_scale,
             base_fun=torch.nn.SiLU(),
             grid_eps=0.01,
-            grid_range=[-10, 10],
+            grid_range=[0, 1],
         )
 
     def encode(self, x):
