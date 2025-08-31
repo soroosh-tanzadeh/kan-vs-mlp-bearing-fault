@@ -98,8 +98,6 @@ if __name__ == "__main__":
             self.x = self.x.to(device)
             self.y = f(self.x).to(device)
 
-            self.x = torch.tensor(scaler.fit_transform(self.x.cpu())).to(device).float()
-
         def __len__(self):
             return self.size
 
@@ -111,19 +109,21 @@ if __name__ == "__main__":
     dataloader = torch.utils.data.DataLoader(dataset, batch_size=32, shuffle=True)
 
     ## Optimizer
-    lean_kan = LeanKANLayer(1, 1, n_mu=1, k=3, num=50, grid_range=[0, 1]).to(device)
+    lean_kan = LeanKANLayer(1, 1, n_mu=1, k=3, num=50, grid_range=[0, 4 * torch.pi]).to(
+        device
+    )
     optimizer = torch.optim.Adam(lean_kan.parameters(), lr=0.001)
     criterion = nn.MSELoss()
 
-    kanModel = KAN(width=[1, 1], grid=50, k=3, grid_range=[0, 1], device=device).to(
-        device
-    )
+    kanModel = KAN(
+        width=[1, 1], grid=50, k=3, grid_range=[0, 4 * torch.pi], device=device
+    ).to(device)
     optimizer_kan = torch.optim.Adam(kanModel.parameters(), lr=0.001)
     criterion_kan = nn.MSELoss()
     kanModel.speed(True)
 
     ### KAN Relu
-    reluKan = ReLUKANLayer(1, 1, k=3, g=50).to(device)
+    reluKan = ReLUKANLayer(1, 1, k=3, g=50, sigma=12.0).to(device)
     optimizer_relu = torch.optim.Adam(reluKan.parameters(), lr=0.001)
     criterion_relu = nn.MSELoss()
 
@@ -143,6 +143,19 @@ if __name__ == "__main__":
 
     epochs = 10
 
+    plt.ion()  # Enable interactive mode
+    fig, ax = plt.subplots(figsize=(10, 6))
+    ax.set_xlabel("x")
+    ax.set_ylabel("f(x)")
+    ax.set_title("Curve Fitting - Epoch 0")
+    ax.grid(True)
+
+    # Initialize test set for visualization
+    X = torch.linspace(0, 4 * torch.pi, 100).to(device).unsqueeze(1)
+    Y = f(X).squeeze(1).cpu().numpy()  # True function values
+    x_vals = X.squeeze(1).cpu().numpy()
+
+    # Training loops with interactive plotting
     print("Training kan")
     for e in range(epochs):
         average_loss = 0
@@ -153,12 +166,18 @@ if __name__ == "__main__":
             loss = criterion_kan(y_pred, y)
             loss.backward()
             optimizer_kan.step()
-            average_loss = average_loss + loss.item()
-        average_loss = loss.item() / len(dataloader)
-        print(f"Loss: {average_loss}")
+            average_loss += loss.item()
+        average_loss /= len(dataloader)
+        print(f"Epoch {e+1}, KAN Loss: {average_loss}")
 
-    print("Training lean kan")
-    for e in range(epochs):
+        # Evaluate and store predictions
+        kanModel.eval()
+        with torch.no_grad():
+            y_pred_kan = kanModel(X).squeeze(1).detach().cpu().numpy()
+        kanModel.train()
+
+        # Train Lean KAN
+        print(f"Training lean kan - Epoch {e+1}")
         average_loss = 0
         for batch in tqdm(dataloader):
             x, y = batch
@@ -167,26 +186,18 @@ if __name__ == "__main__":
             loss = criterion(y_pred, y)
             loss.backward()
             optimizer.step()
-            average_loss = average_loss + loss.item()
-        average_loss = loss.item() / len(dataloader)
-        print(f"Loss: {average_loss}")
+            average_loss += loss.item()
+        average_loss /= len(dataloader)
+        print(f"Epoch {e+1}, Lean KAN Loss: {average_loss}")
 
-    print("Training mlp")
-    for e in range(epochs):
-        average_loss = 0
-        for batch in tqdm(dataloader):
-            x, y = batch
-            optimizer_mlp.zero_grad()
-            y_pred = mlp(x)
-            loss = criterion_mlp(y_pred, y)
-            loss.backward()
-            optimizer_mlp.step()
-            average_loss = average_loss + loss.item()
-        average_loss = loss.item() / len(dataloader)
-        print(f"Loss: {average_loss}")
+        # Evaluate and store predictions
+        lean_kan.eval()
+        with torch.no_grad():
+            y_pred_lean = lean_kan(X).squeeze(1).detach().cpu().numpy()
+        lean_kan.train()
 
-    print("Training relu kan")
-    for e in range(epochs):
+        # Train ReLU KAN
+        print(f"Training relu kan - Epoch {e+1}")
         average_loss = 0
         for batch in tqdm(dataloader):
             x, y = batch
@@ -195,38 +206,51 @@ if __name__ == "__main__":
             loss = criterion_relu(y_pred, y)
             loss.backward()
             optimizer_relu.step()
-            average_loss = average_loss + loss.item()
-        average_loss = loss.item() / len(dataloader)
-        print(f"Loss: {average_loss}")
+            average_loss += loss.item()
+        average_loss /= len(dataloader)
+        print(f"Epoch {e+1}, ReLU KAN Loss: {average_loss}")
 
-    kanModel.eval()
-    lean_kan.eval()
-    reluKan.eval()
+        # Evaluate and store predictions
+        reluKan.eval()
+        with torch.no_grad():
+            y_pred_relu = reluKan(X).squeeze(1).detach().cpu().numpy()
+        reluKan.train()
 
-    X = torch.linspace(0, 4 * torch.pi, 100)
-    Y = f(X)
-    X = (
-        torch.tensor(scaler.transform(X.cpu().unsqueeze(1)).squeeze(1))
-        .to(device)
-        .float()
-    )
-    plt.plot(X.cpu(), Y.cpu(), label="True")
+        # Train MLP
+        print(f"Training mlp - Epoch {e+1}")
+        average_loss = 0
+        for batch in tqdm(dataloader):
+            x, y = batch
+            optimizer_mlp.zero_grad()
+            y_pred = mlp(x)
+            loss = criterion_mlp(y_pred, y)
+            loss.backward()
+            optimizer_mlp.step()
+            average_loss += loss.item()
+        average_loss /= len(dataloader)
+        print(f"Epoch {e+1}, MLP Loss: {average_loss}")
 
-    y_pred = lean_kan(X.unsqueeze(1)).squeeze(1).detach().to("cpu").numpy()
-    plt.plot(X.cpu(), y_pred, label="lean_kan")
+        # Evaluate and store predictions
+        mlp.eval()
+        with torch.no_grad():
+            y_pred_mlp = mlp(X).squeeze(1).detach().cpu().numpy()
+        mlp.train()
 
-    y_pred_kan = kanModel(X.unsqueeze(1)).squeeze(1).detach().to("cpu").numpy()
-    plt.plot(X.cpu(), y_pred_kan, label="kan")
+        # Update plot
+        ax.clear()
+        ax.plot(x_vals, Y, label="True", color="#1f77b4", linewidth=2)
+        ax.plot(x_vals, y_pred_kan, label="KAN", color="#ff7f0e", linewidth=2)
+        ax.plot(x_vals, y_pred_lean, label="Lean KAN", color="#2ca02c", linewidth=2)
+        ax.plot(x_vals, y_pred_relu, label="ReLU KAN", color="#d62728", linewidth=2)
+        ax.plot(x_vals, y_pred_mlp, label="MLP", color="#9467bd", linewidth=2)
+        ax.set_xlabel("x")
+        ax.set_ylabel("f(x)")
+        ax.set_title(f"Curve Fitting - Epoch {e+1}")
+        ax.grid(True)
+        ax.legend()
+        plt.draw()
+        plt.pause(0.1)  # Brief pause to allow plot update
 
-    y_pred_relu = reluKan(X.unsqueeze(1)).squeeze(1).detach().to("cpu").numpy()
-    plt.plot(X.cpu(), y_pred_relu, label="relu_kan")
-
-    y_pred_mlp = mlp(X.unsqueeze(1)).squeeze(1).detach().to("cpu").numpy()
-    plt.plot(X.cpu(), y_pred_mlp, label="mlp")
-
-    plt.legend()
-
-    print(reluKan.phase_low)
-    print(reluKan.phase_high)
-
+    # Keep the final plot displayed
+    plt.ioff()
     plt.show()

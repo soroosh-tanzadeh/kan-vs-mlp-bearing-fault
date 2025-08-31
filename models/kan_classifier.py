@@ -52,6 +52,7 @@ class ReLUKANClassifier(nn.Module):
         num_classes=10,
         spline_order=2,
         grid_size=5,
+        sigma: float = 4.0,
     ):
         super(ReLUKANClassifier, self).__init__()
         self.encoder = ReLUKANLayer(
@@ -59,6 +60,7 @@ class ReLUKANClassifier(nn.Module):
             out_dim=hidden_dim,
             g=grid_size,
             k=spline_order,
+            sigma=sigma,
         )
 
         self.classifier = ReLUKANLayer(
@@ -66,6 +68,7 @@ class ReLUKANClassifier(nn.Module):
             out_dim=num_classes,
             g=grid_size,
             k=spline_order,
+            sigma=sigma,
         )
 
     def forward(self, x):

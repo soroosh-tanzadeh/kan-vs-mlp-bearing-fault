@@ -122,6 +122,7 @@ class TransformerEncoderBlockReLUKAN(nn.Module):
         num_heads=8,
         k=3,
         g=5,
+        sigma: float = 4.0,
     ):
         super().__init__()
         self.embedding_dim = embedding_dim
@@ -135,8 +136,8 @@ class TransformerEncoderBlockReLUKAN(nn.Module):
             embed_dim=embedding_dim, num_heads=num_heads, batch_first=True
         )
         self.feedforward = nn.Sequential(
-            ReLUKANLayer(embedding_dim, feedforward_dim, k=k, g=g),
-            ReLUKANLayer(feedforward_dim, embedding_dim, k=k, g=g),
+            ReLUKANLayer(embedding_dim, feedforward_dim, k=k, g=g, sigma=sigma),
+            ReLUKANLayer(feedforward_dim, embedding_dim, k=k, g=g, sigma=sigma),
         )
 
     def forward(self, x):
@@ -374,6 +375,7 @@ class TransformerEncoderClassifierReLUKAN(nn.Module):
         number_of_channels=2,
         classifier_grid_size=5,
         classifier_spline_order=3,
+        sigma: float = 4.0,
     ):
         super().__init__()
         self.embedding_dim = embedding_dim
@@ -401,6 +403,7 @@ class TransformerEncoderClassifierReLUKAN(nn.Module):
                     num_heads=num_heads,
                     g=encoder_grid_size,
                     k=encoder_spline_order,
+                    sigma=sigma,
                 ),
             )
 

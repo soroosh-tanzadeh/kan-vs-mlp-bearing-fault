@@ -25,7 +25,7 @@ class ConvKAN1D(torch.nn.Module):
         scale_spline: float = 1.0,
         base_activation: torch.nn.Module = torch.nn.SiLU(),
         grid_eps: float = 0.02,
-        grid_range: tuple = (0, 1),
+        grid_range: tuple = (-1, 1),
     ):
         """
         1D Convolutional layer with KAN kernels. A drop-in replacement for torch.nn.Conv1d.
@@ -143,6 +143,7 @@ class ConvReLUKAN1D(torch.nn.Module):
         bias: bool = True,
         grid_size: int = 5,
         spline_order: int = 3,
+        sigma: float = 4.0,
     ):
         """
         1D Convolutional layer with KAN kernels. A drop-in replacement for torch.nn.Conv1d.
@@ -198,6 +199,7 @@ class ConvReLUKAN1D(torch.nn.Module):
             out_dim=out_channels,
             k=spline_order,
             g=grid_size,
+            sigma=sigma,
         )
 
     def forward(self, x):

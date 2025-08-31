@@ -108,7 +108,12 @@ class KANConvClassifierModel(nn.Module):
 
 
 class ReLUKANConvClassifierModel(nn.Module):
-    def __init__(self, num_channels, num_classes):
+    def __init__(
+        self,
+        num_channels,
+        num_classes,
+        sigma: float = 4.0,
+    ):
         """
         Initialize the KANClassifierConv5BlockModel.
 
@@ -122,31 +127,51 @@ class ReLUKANConvClassifierModel(nn.Module):
         super().__init__()
         self.block1 = nn.Sequential(
             ConvReLUKAN1D(
-                in_channels=num_channels, out_channels=8, kernel_size=13, padding="same"
+                in_channels=num_channels,
+                out_channels=8,
+                kernel_size=13,
+                padding="same",
+                sigma=sigma,
             ),
             nn.MaxPool1d(2),
         )  # (1024, 16)
         self.block2 = nn.Sequential(
             ConvReLUKAN1D(
-                in_channels=8, out_channels=16, kernel_size=9, padding="same"
+                in_channels=8,
+                out_channels=16,
+                kernel_size=9,
+                padding="same",
+                sigma=sigma,
             ),
             nn.MaxPool1d(2),
         )  # (512, 32)
         self.block3 = nn.Sequential(
             ConvReLUKAN1D(
-                in_channels=16, out_channels=32, kernel_size=7, padding="same"
+                in_channels=16,
+                out_channels=32,
+                kernel_size=7,
+                padding="same",
+                sigma=sigma,
             ),
             nn.MaxPool1d(2),
         )  # (256, 64)
         self.block4 = nn.Sequential(
             ConvReLUKAN1D(
-                in_channels=32, out_channels=64, kernel_size=3, padding="same"
+                in_channels=32,
+                out_channels=64,
+                kernel_size=3,
+                padding="same",
+                sigma=sigma,
             ),
             nn.MaxPool1d(2),
         )  # (128, 64)
         self.block5 = nn.Sequential(
             ConvReLUKAN1D(
-                in_channels=64, out_channels=128, kernel_size=3, padding="same"
+                in_channels=64,
+                out_channels=128,
+                kernel_size=3,
+                padding="same",
+                sigma=sigma,
             ),
             nn.MaxPool1d(2),
         )  # (64, 128)
