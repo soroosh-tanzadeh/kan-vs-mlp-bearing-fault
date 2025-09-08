@@ -6,14 +6,13 @@ import torch
 import numpy as np
 from torch import nn
 from torch.utils.data import DataLoader
-from datasets import CWRU
+from datasets import CWRU, PU_DatasetProcessor, PU_Dataset
 from utils.display import (
     display_confusion_matrix_by_pred,
 )
 from utils.validate import validate_model
 from model_configs import get_model_config
 from sklearn.metrics import accuracy_score
-from experiment_configs import get_experiment_configs
 
 # Define constants and labels
 LABELS = [
@@ -49,8 +48,8 @@ def validate(
 ):
     images_path = f"results/{experiment_name}/images/"
 
-    y_pred, y_true, validation_loss = validate_model(
-        model, test_loader, model_path, device
+    y_pred, y_true, validation_loss, _ = validate_model(
+        model, test_loader, model_path, device, LABELS
     )
 
     acc = accuracy_score(y_true, y_pred)
@@ -81,7 +80,9 @@ def validate(
     }
 
 
-def main(model_name: str, model_path: str, experiment_name: str):
+def main(model_name: str, model_path: str, experiment_name: str, dataset: str):
+    global LABELS
+
     # Device setup
     device = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
     print(f"Using device: {device}")
@@ -92,21 +93,45 @@ def main(model_name: str, model_path: str, experiment_name: str):
     ensure_dir(f"results/{experiment_name}/models")
 
     # Load dataset
-    test_set = load_datasets()
-    experiment = get_experiment_configs()[experiment_name]
-    if experiment["test_with_noise"]:
-        test_set.add_noise_to_test_data(**experiment["test_noise_config"], seed=44)
-
-    train_loader = DataLoader(test_set, batch_size=32, shuffle=True)
+    if dataset == "PU":
+        LABELS = ["Healthy", "InnerRace", "OuterRace"]
+        num_classes = 3
+        data_processor = PU_DatasetProcessor(
+            rdir="./data/dataset/PU", seed=44, force_reload=False
+        )
+        test_set = PU_Dataset(data_processor.data_test)
+        test_loader = DataLoader(test_set, batch_size=32, shuffle=False)
+    else:
+        LABELS = [
+            "Normal",
+            "0.007-Ball",
+            "0.014-Ball",
+            "0.021-Ball",
+            "0.007-InnerRace",
+            "0.014-InnerRace",
+            "0.021-InnerRace",
+            "0.007-OuterRace",
+            "0.014-OuterRace",
+            "0.021-OuterRace",
+        ]
+        num_classes = 10
+        test_set = CWRU(
+            rdir="./data/dataset/CWRU/",
+            exps=["12DriveEndFault", "12FanEndFault"],
+            rpms=["1730", "1750", "1772", "1797"],
+            split_ratio=0.2,
+            split="test",
+            seed=44,
+        )
+        test_loader = DataLoader(test_set, batch_size=32, shuffle=True)
 
     # Get model configurations
-    num_classes = 10
     model_configs = get_model_config(num_classes)
 
     results = []
 
     cfg = model_configs[model_name]
-    model = cfg["constructor"]().to(device)
+    model = cfg["model"](**cfg["hyperparameters"]).to(device)
 
     print(
         f"Validating model {model_name}, number of parameters: {count_parameters(model):,}"
@@ -115,24 +140,13 @@ def main(model_name: str, model_path: str, experiment_name: str):
         experiment_name=experiment_name,
         model=model,
         model_path=model_path,
-        test_loader=train_loader,
+        test_loader=test_loader,
         name=model_name,
         device=device,
         hyperparameters=cfg.get("hyperparameters", {}),  # Pass hyperparameters
     )
     results.append(result)
     save_results(results, experiment_name)
-
-
-def load_datasets():
-    return CWRU(
-        rdir="./data/dataset/CWRU/",
-        exps=["12DriveEndFault", "12FanEndFault"],
-        rpms=["1730", "1750", "1772", "1797"],
-        split_ratio=0.2,
-        split="test",
-        seed=44,
-    )
 
 
 def save_results(new_results, experiment_name):
@@ -179,9 +193,15 @@ if __name__ == "__main__":
         default="simple",
         help="Experiment name",
     )
+    parser.add_argument(
+        "--dataset",
+        choices=["CWRU", "PU"],
+        default="CWRU",
+        help="Dataset to use",
+    )
 
     args = parser.parse_args()
     model = args.model
     experiment_name = args.experiment
 
-    main(model, args.model_path, experiment_name)
+    main(model, args.model_path, experiment_name, args.dataset)

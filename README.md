@@ -1,203 +1,359 @@
-# Vibration Signals Fusion with Kolmogorov Arnold Networks
+# KAN vs MLP for Bearing Fault Classification
+
+A comprehensive comparison of Kolmogorov-Arnold Networks (KANs) and Multi-Layer Perceptrons (MLPs) for bearing fault diagnosis using vibration signal analysis.
 
 ## Table of Contents
 
-- [Description](#description)
+- [Overview](#overview)
+- [Features](#features)
 - [Installation](#installation)
-- [Project and Experiment Setup](#project-and-experiment-setup)
-  - [Dataset Description](#dataset-description)
-    - [Fault Conditions](#fault-conditions)
-    - [Key Data Characteristics](#key-data-characteristics)
-    - [Data Preprocessing](#data-preprocessing)
-- [Model Architectures and Results](#model-architectures-and-results)
+- [Datasets](#datasets)
+  - [CWRU Bearing Dataset](#cwru-bearing-dataset)
+  - [PU Bearing Dataset](#pu-bearing-dataset)
+- [Model Architectures](#model-architectures)
 - [Usage](#usage)
+  - [Training Models](#training-models)
+  - [Hyperparameter Tuning](#hyperparameter-tuning)
+  - [Model Validation](#model-validation)
+  - [Results Upload](#results-upload)
+- [Experiment Configuration](#experiment-configuration)
 - [Project Structure](#project-structure)
+- [Results](#results)
+- [Contributing](#contributing)
+- [Credits](#credits)
+- [License](#license)
 
 ---
 
-## Description
+## Overview
 
-This project explores fusion of vibration signals using Kolmogorov–Arnold Networks (KANs) for bearing fault diagnosis and remaining useful life prediction. The project implements various fusion strategies including early fusion, late fusion, and attention-based fusion mechanisms using KANs and MLPs neural networks.
+This project provides a comprehensive framework for comparing Kolmogorov-Arnold Networks (KANs) with traditional Multi-Layer Perceptrons (MLPs) in the context of bearing fault classification. The framework supports multiple datasets, various model architectures, and extensive experimental configurations including noise robustness testing.
+
+### Key Research Questions
+- How do KANs perform compared to MLPs for bearing fault diagnosis?
+- What is the impact of different fusion strategies (early vs late fusion)?
+- How robust are these models to noise in vibration signals?
+- Which architectures provide the best trade-off between accuracy and computational efficiency?
+
+## Features
+
+- **Multiple Model Architectures**: KAN, MLP, CNN, and Transformer-based classifiers
+- **Dual Dataset Support**: CWRU and PU bearing datasets
+- **Noise Robustness Testing**: Configurable SNR levels for training and testing
+- **Comprehensive Evaluation**: Cross-validation, hyperparameter tuning, and detailed metrics
+- **Visualization**: Training curves, confusion matrices, and performance comparisons
+- **Reproducible Experiments**: Seed-based reproducibility and experiment tracking
 
 ## Installation
 
-1. Clone the repo:
+1. **Clone the repository:**
    ```bash
-   git clone git@github.com:soroosh-tanzadeh/kts-fusion.git
-   cd kts-fusion
+   git clone https://github.com/soroosh-tanzadeh/kan-vs-mlp-bearing-fault.git
+   cd kan-vs-mlp-bearing-fault
    ```
-2. Create/activate a virtual environment:
+
+2. **Create and activate a virtual environment:**
    ```bash
    python -m venv venv
-   source venv/bin/activate  # Windows: venv\Scripts\activate
+   source venv/bin/activate  # On Windows: venv\Scripts\activate
    ```
-3. Install requirements:
+
+3. **Install dependencies:**
    ```bash
    pip install -r requirements.txt
    ```
 
-## Project and Experiment Setup
+## Datasets
 
-### Dataset Description
+### CWRU Bearing Dataset
 
-We use the CWRU Bearing Dataset with 10 fault conditions covering drive-end signals under loads 0–3 hp.
+The Case Western Reserve University (CWRU) Bearing Dataset is the primary dataset used in this project.
+
+#### Dataset Characteristics
+- **Source**: Case Western Reserve University Bearing Data Center
+- **Sampling Rate**: 12 kHz and 48 kHz
+- **Motor Loads**: 0, 1, 2, 3 hp (corresponding to 1730, 1750, 1772, 1797 RPM)
+- **Channels**: Drive-end (DE) and Fan-end (FE) accelerometer data
+- **Window Size**: 2048 samples per segment
 
 #### Fault Conditions
 
-| Fault Type      | Label |
-| --------------- | ----- |
-| Normal          | 0     |
-| 0.007-Ball      | 1     |
-| 0.014-Ball      | 2     |
-| 0.021-Ball      | 3     |
-| 0.007-InnerRace | 4     |
-| 0.014-InnerRace | 5     |
-| 0.021-InnerRace | 6     |
-| 0.007-OuterRace | 7     |
-| 0.014-OuterRace | 8     |
-| 0.021-OuterRace | 9     |
+| Fault Type           | Label | Description                    |
+|---------------------|-------|--------------------------------|
+| Normal              | 0     | Healthy bearing condition      |
+| 0.007-Ball          | 1     | Ball fault, 0.007" diameter   |
+| 0.014-Ball          | 2     | Ball fault, 0.014" diameter   |
+| 0.021-Ball          | 3     | Ball fault, 0.021" diameter   |
+| 0.007-InnerRace     | 4     | Inner race fault, 0.007"      |
+| 0.014-InnerRace     | 5     | Inner race fault, 0.014"      |
+| 0.021-InnerRace     | 6     | Inner race fault, 0.021"      |
+| 0.007-OuterRace     | 7     | Outer race fault, 0.007"      |
+| 0.014-OuterRace     | 8     | Outer race fault, 0.014"      |
+| 0.021-OuterRace     | 9     | Outer race fault, 0.021"      |
 
-#### Key Data Characteristics
+### PU Bearing Dataset
 
-- **Sampling Rate:** 12 kHz
-- **Motor Loads:** 0–3 hp (1730, 1750, 1772, 1797 RPM)
-- **Window Length:** 2048 samples per segment
-- **Channels:** Drive-end (DE) and Fan-end (FE) vibration signals
+The Paderborn University (PU) Bearing Dataset provides an additional evaluation benchmark with different characteristics.
 
-### Data Preprocessing
+#### Dataset Characteristics
+- **Source**: Paderborn University, Chair of Design and Drive Technology
+- **Sampling Rate**: 64 kHz
+- **Bearing Type**: 6203 deep groove ball bearing
+- **Measurement Setup**: Radial and axial accelerometers
+- **Operating Conditions**: Various speed and load combinations
+- **Window Size**: 2048 samples per segment
 
-The dataset is automatically downloaded and preprocessed:
+#### Fault Conditions
 
-- Segment each time series into 2048-sample windows
-- Apply train/test split with configurable ratio
-- Optional noise augmentation for robustness testing
-- Support for cross-validation experiments
+| Fault Type    | Label | Description                           |
+|---------------|-------|---------------------------------------|
+| Healthy       | 0     | Normal bearing operation              |
+| InnerRace     | 1     | Inner race fault (artificial damage)  |
+| OuterRace     | 2     | Outer race fault (artificial damage)  |
+
+#### Key Differences from CWRU
+- **Higher Sampling Rate**: 64 kHz vs 12/48 kHz in CWRU
+- **Different Bearing Type**: 6203 vs 6205 in CWRU  
+- **Fewer Fault Categories**: 3 classes vs 10 classes in CWRU
+- **Real Bearing Damage**: Some datasets include real-world bearing damage
+- **Extended Operating Conditions**: More diverse speed and load combinations
+
+#### PU Dataset Structure
+The PU dataset is organized into different measurement campaigns:
+- **K001-K006**: Healthy bearing measurements
+- **KA01-KA16**: Outer race fault measurements  
+- **KI01-KI08**: Inner race fault measurements
+
+Each measurement includes multiple repetitions under different operating conditions, providing rich data for robust model evaluation.
+
+## Model Architectures
+
+The framework implements various neural network architectures for comparison:
+
+### KAN-Based Models
+- **KAN Classifier**: Basic fully-connected KAN
+- **ReLU-KAN Classifier**: KAN with ReLU activation functions
+- **KAN Conv Classifier**: Convolutional layers with KAN classification head
+- **KAN Transformer Encoder**: Transformer encoder with KAN classification
+
+### MLP-Based Models
+- **MLP Classifier**: Traditional fully-connected neural network
+- **MLP Conv Classifier**: Convolutional layers with MLP classification head
+- **MLP Transformer Encoder**: Transformer encoder with MLP classification
+
+### Hybrid Architectures
+- **ReLU-KAN Conv**: Convolutional layers with ReLU-KAN classification
+- **Transformer variants**: Multiple transformer-based architectures with different classification heads
 
 ## Usage
 
 ### Training Models
 
+#### Basic Training
 ```bash
-# Train all models with default experiment configuration
+# Train all models with default configuration
 python train.py
 
 # Train specific models
-python train.py --models=kan_early_fusion,kan_late_fusion
+python train.py --models kan_classifier mlp_classifier
 
-# Use different experiment configuration
-python train.py --experiment=simple_noise_on_training
+# Use specific experiment configuration
+python train.py --experiment noise_baseline
+```
+
+#### Advanced Training Options
+```bash
+# Train with custom noise levels
+python train.py --experiment noise_baseline --noise-levels -6.0 -3.0 0.0 3.0 6.0
+
+# Train with cross-validation
+python train.py --experiment baseline --cv-folds 5
+
+# Train with specific number of random splits
+python train.py --experiment baseline --splits 10
 ```
 
 ### Hyperparameter Tuning
 
 ```bash
-# Run hyperparameter optimization
-python tuner.py --model kan_transformer_encoder_classifier --trials=50
+# Basic hyperparameter optimization
+python tuner.py --model kan_transformer_encoder_classifier --trials 50
+
+# Advanced tuning with custom search space
+python tuner.py --model mlp_classifier --trials 100 --timeout 3600
 ```
 
-### Validation
+### Model Validation
 
 ```bash
-# Validate trained models
-python validate.py --model_path=results/simple/models/mlp_transformer_encoder_classifier_dim64.pt --model=mlp_transformer_encoder_classifier_dim64 --experiment=simple_noise_on_test
+# Validate a trained model
+python validate.py \
+  --model_path results/baseline_noise_0.0_kan_classifier/models/best_model.pt \
+  --model kan_classifier \
+  --experiment validation_test
+
+# Validate with noise testing
+python validate.py \
+  --model_path results/baseline_noise_0.0_mlp_classifier/models/best_model.pt \
+  --model mlp_classifier \
+  --experiment noise_validation \
+  --noise-level -3.0
 ```
 
-### Upload Results
+### Results Upload
 
 ```bash
-# Upload results to web server
+# Upload results to remote server
 python upload_results.py
+
+# Upload specific experiment results
+python upload_results.py --experiment baseline_noise_0.0_kan_classifier
+```
+
+## Experiment Configuration
+
+The framework supports various experimental setups through the `experiment_configs.py` file:
+
+### Available Experiments
+- **baseline**: Standard train/test split without noise
+- **noise_baseline**: Training and testing with configurable noise levels
+- **cross_validation**: K-fold cross-validation experiments
+- **robustness_test**: Systematic noise robustness evaluation
+
+### Configuration Parameters
+```python
+{
+    "name": "experiment_name",
+    "model_name": "kan_classifier",
+    "number_of_random_splits": 1,
+    "test_with_noise": True,
+    "test_noise_config": {"snr_dB": -3.0},
+    "train_augmentation": False,
+    "train_noise_config": {"snr_dB": 0.0},
+    "rpms": ["1730", "1750", "1772", "1797"],
+    "exps": ["12DriveEndFault"],
+    "scoring_method": "accuracy"
+}
 ```
 
 ## Project Structure
 
 ```
-kts-fusion/
-├── datasets/                 # Dataset handling
-│   ├── cwru_dataset.py      # CWRU bearing dataset implementation
-│   └── __init__.py
-├── efficient_kan/           # KAN implementation
-│   ├── kan.py              # Core KAN modules
-│   └── __init__.py
-├── models/                  # Model architectures
-│   ├── kan_classifier.py   # KAN-based classifiers
-│   ├── kan_cnn.py          # KAN-CNN architectures
-│   ├── self_attention_fusion.py  # Attention-based fusion
-│   ├── transformer.py      # Transformer architectures
-│   └── embedding.py        # Embedding layers
-├── utils/                   # Utility functions
-│   ├── callbacks.py        # Training callbacks
-│   ├── display.py          # Visualization utilities
-│   └── train.py           # Training utilities
-├── results/                # Experiment results
-│   ├── simple/            # Simple experiment results
-|     ├── history/           # Training histories in csv format
-│     ├── images/            # Generated plots
-│     └── models/            # Saved models
-├── train.py               # Main training script
-├── tuner.py               # Hyperparameter tuning
-├── validate.py            # Model validation
-├── model_configs.py       # Model configurations
-├── experiment_configs.py  # Experiment configurations
-└── requirements.txt       # Dependencies
+kan-vs-mlp-bearing-fault/
+├── datasets/                    # Dataset implementations
+│   ├── __init__.py
+│   ├── cwru_dataset.py         # CWRU dataset loader
+│   └── pu_dataset.py           # PU dataset loader
+├── models/                      # Model architectures
+│   ├── __init__.py
+│   ├── kan_classifier.py       # KAN-based models
+│   ├── mlp_classifier.py       # MLP-based models
+│   ├── kan_conv.py             # Convolutional KAN models
+│   ├── cnn.py                  # CNN architectures
+│   ├── transformer.py          # Transformer models
+│   ├── embedding.py            # Embedding layers
+│   ├── positional_encoder.py   # Positional encoding
+│   ├── kan_relu.py             # ReLU-KAN implementation
+│   └── lean_kan.py             # Lightweight KAN implementation
+├── utils/                       # Utility functions
+│   ├── callbacks.py            # Training callbacks
+│   ├── display.py              # Visualization utilities
+│   ├── train.py                # Training utilities
+│   ├── validate.py             # Validation utilities
+│   └── results.py              # Results handling
+├── results/                     # Experiment results
+│   ├── [experiment_name]/       # Individual experiment results
+│   │   ├── history/             # Training history (CSV)
+│   │   ├── images/              # Generated plots
+│   │   ├── models/              # Saved model checkpoints
+│   │   └── results.json         # Experiment summary
+├── data/                        # Dataset storage
+├── logs/                        # Training logs
+├── train.py                     # Main training script
+├── tuner.py                     # Hyperparameter optimization
+├── validate.py                  # Model validation script
+├── upload_results.py            # Results upload utility
+├── model_configs.py             # Model configuration definitions
+├── experiment_configs.py        # Experiment configuration generator
+├── metadata.txt                 # CWRU dataset metadata
+├── pu_metadata.txt             # PU dataset metadata
+├── requirements.txt             # Python dependencies
+├── speed_comparison.ipynb       # Performance comparison notebook
+└── README.md                    # This file
 ```
 
-## Model Architectures and Results
+## Results
 
-The project implements various fusion strategies for bearing fault diagnosis:
+### Performance Summary
+The project provides comprehensive performance evaluation across different model architectures and experimental conditions.
 
-### Available Models
-
-1. **KAN Early Fusion** - Concatenates signals before KAN processing
-2. **KAN Late Fusion** - Processes signals separately then fuses
-3. **KAN CNN Models** - Convolutional KAN architectures (1, 4, 5 blocks)
-4. **Self-Attention Fusion** - Attention-based fusion mechanisms
-5. **Transformer Encoder** - Transformer-based classifiers
-
-### Performance Results
-
-Check over [here](https://research-bearing-fault.s3.ir-thr-at1.arvanstorage.ir/index.html)
-
-### Key Findings
-
-- **Best Performance**: Transformer Encoder Classifier (99.85% validation accuracy)
-- **Most Efficient**: Transformer Encoder Classifier
-
-- **Fusion Strategy**: Late fusion generally outperforms early fusion for KAN-based models
-
-### Experiment Configurations
-
-The project supports multiple experiment configurations:
-
-- **Simple**: Basic train/test split
-- **Cross Validation**: K-fold cross-validation
-- **Noise Augmentation**: Training with noise injection
-- **Noise Testing**: Testing with noise corruption
-- **Combined**: Both training and testing with noise
+#### Key Findings
+- **Best Overall Performance**: Transformer-based models achieve highest accuracy
+- **KAN vs MLP**: Performance varies by architecture and dataset complexity
+- **Noise Robustness**: Models show different robustness characteristics
+- **Computational Efficiency**: Trade-offs between accuracy and speed
 
 ### Visualization
-
 Results include comprehensive visualizations:
-
-- Training/validation accuracy and loss curves
-- Confusion matrices
+- Training and validation curves
+- Confusion matrices for each model
+- Performance comparison charts
+- Noise robustness analysis
 - Model architecture diagrams
-- Performance comparisons
 
-For detailed results and visualizations, check the `results/` directory or run the web server:
-
+### TensorBoard Visualization
+View training progress and results using TensorBoard:
 ```bash
-cd results
-python webserver.py
+tensorboard --logdir=logs/
+```
+Then open `http://localhost:6006` in your browser to view real-time training metrics, model graphs, and performance comparisons.
+
+## Contributing
+
+Contributions are welcome! Please follow these guidelines:
+
+1. Fork the repository
+2. Create a feature branch (`git checkout -b feature/new-model`)
+3. Commit your changes (`git commit -am 'Add new model architecture'`)
+4. Push to the branch (`git push origin feature/new-model`)
+5. Create a Pull Request
+
+### Development Setup
+```bash
+# Install development dependencies
+pip install -r requirements.txt
+
+# Run tests
+python -m pytest tests/
+
+# Format code
+black .
+isort .
 ```
 
-Then visit `http://localhost:8000` to view the results dashboard.
+## Credits
 
-## Credits:
+### Datasets
+- **CWRU Bearing Dataset**: Case Western Reserve University Bearing Data Center
+- **PU Bearing Dataset**: Paderborn University, Chair of Design and Drive Technology
 
-### Data Split And Preprocessing
+### Implementation References
+- [Paderborn Bearing Dataset Processing](https://github.com/JvdHoogen/paderborn_bearing)
+- [Few-shot Transformer with Mahalanobis Distance](https://github.com/HungVu307/Few-shot-via-ensembling-Transformer-with-Mahalanobis-distance)
+- [Offshore Wind Farm Data](https://www02.smt.ufrj.br/~offshore/mfs/page_01.html#SEC1)
+- [Damavand Dataset Processing](https://github.com/amirberenji1995/damavand/blob/main/damavand/datasets/digestors.py)
 
-- https://github.com/JvdHoogen/paderborn_bearing
-- https://github.com/HungVu307/Few-shot-via-ensembling-Transformer-with-Mahalanobis-distance
-- https://www02.smt.ufrj.br/~offshore/mfs/page_01.html#SEC1
-- https://github.com/amirberenji1995/damavand/blob/main/damavand/datasets/digestors.py
+### Libraries and Frameworks
+- **PyTorch**: Deep learning framework
+- **PyKAN**: Kolmogorov-Arnold Networks implementation
+- **scikit-learn**: Machine learning utilities
+- **NumPy**: Numerical computing
+- **Matplotlib**: Visualization
+
+## License
+
+This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+
+---
+
+**Note**: This project is part of ongoing research in bearing fault diagnosis using advanced neural network architectures. Results and methodologies are continuously being improved and validated.
