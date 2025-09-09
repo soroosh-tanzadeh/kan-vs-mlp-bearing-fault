@@ -7,9 +7,8 @@ import patoolib
 import numpy as np
 import pandas as pd
 from sklearn.model_selection import train_test_split
-from collections import OrderedDict
+from concurrent.futures import ThreadPoolExecutor
 import torch
-
 
 faults = {
     "Healthy": 0,
@@ -65,25 +64,6 @@ radial_forces_newton = {
 }
 
 
-class LRUCache:
-    def __init__(self, capacity: int):
-        self.cache = OrderedDict()
-        self.capacity = capacity
-
-    def get(self, key: int) -> int:
-        if key not in self.cache:
-            return -1
-        else:
-            self.cache.move_to_end(key)
-            return self.cache[key]
-
-    def put(self, key: int, value: int) -> None:
-        self.cache[key] = value
-        self.cache.move_to_end(key)
-        if len(self.cache) > self.capacity:
-            self.cache.popitem(last=False)
-
-
 class PU_DatasetProcessor:
     def __init__(
         self,
@@ -96,6 +76,7 @@ class PU_DatasetProcessor:
         load_torques=load_torques,
         radial_forces_newton=radial_forces_newton,
         force_reload=False,
+        resplit_train_test=False,
         seed=None,
     ):
         """
@@ -111,6 +92,7 @@ class PU_DatasetProcessor:
             load_torques: Dictionary of load torques to include
             radial_forces_newton: Dictionary of radial forces to include
             force_reload: If True, reprocess all data even if processed files exist
+            resplit_train_test: If True, reprocess train/test split
             seed: Random seed for reproducibility
         """
         self.rdir = rdir
@@ -123,7 +105,7 @@ class PU_DatasetProcessor:
         self.load_torques = load_torques
         self.radial_forces_newton = radial_forces_newton
         self.force_reload = force_reload
-
+        self.resplit_train_test = resplit_train_test
         self.data = None
         self.data_train = None
         self.data_test = None
@@ -142,8 +124,12 @@ class PU_DatasetProcessor:
         """
         # Check if processed data already exists and force_reload is False
         if not self.force_reload and self._load_existing_processed_data():
-            print("Loaded existing processed data.")
-            return
+            if self.resplit_train_test:
+                print("Resplitting train/test...")
+                self._train_test_split()
+            else:
+                print("Loaded existing processed data.")
+                return
 
         print("Processing dataset files...")
 
@@ -489,48 +475,108 @@ def slicer(array, win, step, return_df=True):
 
 
 class PU_Dataset(Dataset):
-    def __init__(self, data_raw):
+    def __init__(
+        self,
+        file_path,
+        data_raw,
+        window_size=2048,
+        step_size=2048,
+        device="cpu",
+    ):
+        self.file_path = file_path
+        self.window_size = window_size
+        self.step_size = step_size
+        self.device = device
+
         self.total_windows = data_raw["window_counts"].sum()
 
         self.data = data_raw.copy()
 
         self.index_map = {}
 
-        self.cache = LRUCache(100)
+        self.X = np.zeros((0, self.window_size, 1))
+        self.y = np.zeros((0))
 
-        tracker = 0
-        for i in range(len(self.data)):
-            self.data.loc[i, "window_starts"] = int(tracker)
-            window_count = int(self.data.loc[i, "window_counts"])
-            self.data.loc[i, "window_ends"] = int(tracker + window_count)
+        self._load_data(data_raw)
 
-            for j in range(window_count):
-                self.index_map[tracker + j] = i
+    def _presist_data(self):
+        np.save(self.file_path + "_X.npy", self.X.cpu().numpy())
+        np.save(self.file_path + "_y.npy", self.y.cpu().numpy())
 
-            tracker += window_count
+    def _load_data(self, data_raw: pd.DataFrame):
+        if os.path.exists(self.file_path):
+            self.X = torch.from_numpy(np.load(self.file_path + "_X.npy")).to(
+                self.device
+            )
+            self.y = torch.from_numpy(np.load(self.file_path + "_y.npy")).to(
+                self.device
+            )
+            print(f"Loaded data from {self.file_path}")
+            return
+
+        file_names = data_raw["file_name"].tolist()
+        labels = data_raw["label"].tolist()
+        counts = data_raw["window_counts"].tolist()
+
+        # Determine dtype from the first file to preallocate correctly
+        sample = np.load(file_names[0], mmap_mode="r")
+        x_dtype = sample.dtype
+        del sample
+
+        # Preallocate arrays
+        self.X = np.empty((self.total_windows, self.window_size, 1), dtype=x_dtype)
+        self.y = np.empty((self.total_windows,), dtype=np.int64)
+
+        # Compute write offsets for each file
+        offsets = np.cumsum([0] + counts[:-1])
+
+        def load_and_place(i: int):
+            arr = np.load(file_names[i])
+            if arr.ndim == 2:
+                arr = np.expand_dims(arr, axis=-1)
+            start = offsets[i]
+            end = start + arr.shape[0]
+            self.X[start:end, :, :] = arr
+            self.y[start:end] = labels[i]
+
+        max_workers = min(32, (os.cpu_count() or 4) * 2)
+        with ThreadPoolExecutor(max_workers=max_workers) as executor:
+            list(executor.map(load_and_place, range(len(file_names))))
+
+        self.X = torch.from_numpy(self.X).to(self.device)
+        self.y = torch.from_numpy(self.y).to(self.device)
+        self.X = self.X.permute(0, 2, 1)
+
+        self._presist_data()
 
     def __len__(self):
         return self.total_windows
 
     def __getitem__(self, idx):
-        file = self.data.iloc[self.index_map[idx]]
-
-        data = self.cache.get(idx)
-        if data == -1:
-            data = np.load(file["file_name"])
-            self.cache.put(idx, data)
-
-        window_index = int(idx - file["window_starts"])
-        window = data[window_index]
-        x = torch.tensor(window, dtype=torch.float32).unsqueeze(0)
-        y = torch.tensor(int(file["label"]), dtype=torch.long)
-
-        return x, y
+        return self.X[idx].float(), self.y[idx].long()
 
 
 if __name__ == "__main__":
     data_processor = PU_DatasetProcessor(
         rdir="./data/dataset/PU", seed=42, force_reload=False
     )
-    train_dataset = PU_Dataset(data_processor.data_train)
-    test_dataset = PU_Dataset(data_processor.data_test)
+
+    # memory usage
+    print(
+        f"Memory usage: {data_processor.data.memory_usage().sum() / 1024 / 1024:.2f} MB"
+    )
+
+    train_dataset = PU_Dataset(
+        "./data/dataset/PU/processed/data_train",
+        data_processor.data_train,
+        device=torch.device("cuda" if torch.cuda.is_available() else "cpu"),
+    )
+    test_dataset = PU_Dataset(
+        "./data/dataset/PU/processed/data_test",
+        data_processor.data_test,
+        device=torch.device("cuda" if torch.cuda.is_available() else "cpu"),
+    )
+
+    # memory usage
+    print(f"Memory usage: {train_dataset.X.nbytes / 1024 / 1024:.2f} MB")
+    print(f"Memory usage: {test_dataset.X.nbytes / 1024 / 1024:.2f} MB")
