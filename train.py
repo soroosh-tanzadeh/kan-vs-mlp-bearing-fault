@@ -1,13 +1,11 @@
 # train.py
-import os
-import json
 import argparse
 import torch
 import shutil
 import time
 import numpy as np
 from torch.utils.data import DataLoader
-from datasets import CWRU
+from datasets import CWRU, PU_DatasetProcessor, PU_Dataset
 from utils.display import (
     save_history,
     display_history,
@@ -115,6 +113,15 @@ def train_validate_model(
         filename_suffix=f"_{experiment_name}_{name}_{timestamp}",
         log_dir=f"results/logs/{experiment_name}/{name}_{timestamp}",
     )
+
+    ## Validate Raw model
+    model.eval()
+    with torch.no_grad():
+        y_pred, y_true, validation_loss, metrics = validate_model(
+            model, test_loader, None, device, LABELS
+        )
+        print(f"Raw model validation loss: {validation_loss}")
+        print(f"Raw model validation metrics: {metrics}")
 
     history = train(
         model=model,
@@ -242,6 +249,7 @@ def scale_data(train_data, test_data):
 
 
 def run_cross_validation(i, experiment: dict):
+    # Existing implementation uses CWRU only; leaving unchanged
     num_classes = 10
     model_configs = get_model_config(num_classes)
 
@@ -348,8 +356,99 @@ def run_cross_validation(i, experiment: dict):
     save_results(results, experiment_name, cross_validation=True)
 
 
+def prepare_cwru_data(
+    experiment: dict, X_train, X_test, y_train, y_test
+) -> tuple[DataLoader, DataLoader]:
+    if experiment["test_with_noise"]:
+        X_test = add_noise_data(X_test, experiment["test_noise_config"]["snr_dB"])
+    with_augmentation = experiment["train_augmentation"]
+    if with_augmentation:
+        X_train_noisy = add_noise_data(
+            X_train, experiment["train_noise_config"]["snr_dB"]
+        )
+        X_train = np.vstack((X_train_noisy, X_train))
+        y_train = np.hstack((y_train, y_train))
+        indeces = np.arange(len(X_train))
+        np.random.shuffle(indeces)
+        X_train = X_train[indeces]
+        y_train = y_train[indeces]
+
+    train_set = torch.utils.data.TensorDataset(
+        torch.tensor(X_train, dtype=torch.float32),
+        torch.tensor(y_train, dtype=torch.long),
+    )
+    test_set = torch.utils.data.TensorDataset(
+        torch.tensor(X_test, dtype=torch.float32),
+        torch.tensor(y_test, dtype=torch.long),
+    )
+    train_loader = DataLoader(train_set, batch_size=32, shuffle=True)
+    test_loader = DataLoader(test_set, batch_size=32, shuffle=False)
+    return train_loader, test_loader
+
+
+def prepare_pu_data(
+    experiment: dict, trial_count: int = 1
+) -> tuple[DataLoader, DataLoader]:
+    data_processor = PU_DatasetProcessor(
+        rdir="./data/dataset/PU",
+        seed=train_seed,
+        force_reload=False,
+        resplit_train_test=True,
+    )
+    train_set = PU_Dataset(
+        f"./data/dataset/PU/processed/data_train_{trial_count}",
+        data_processor.data_train,
+    )
+    test_set = PU_Dataset(
+        f"./data/dataset/PU/processed/data_test_{trial_count}",
+        data_processor.data_test,
+    )
+
+    if experiment["test_with_noise"]:
+        test_set = add_noise_data(test_set, experiment["test_noise_config"]["snr_dB"])
+    if experiment["train_augmentation"]:
+        X_train = train_set.X
+        y_train = train_set.y
+        train_set = add_noise_data(
+            train_set, experiment["train_noise_config"]["snr_dB"]
+        )
+        train_set = np.vstack((X_train, train_set))
+        y_train = np.hstack((y_train, y_train))
+        indeces = np.arange(len(train_set))
+        np.random.shuffle(indeces)
+        train_set.X = X_train[indeces]
+        train_set.y = y_train[indeces]
+
+    print(train_set.X.shape)
+    print(test_set.X.shape)
+
+    train_loader = DataLoader(train_set, batch_size=32, shuffle=True)
+    test_loader = DataLoader(test_set, batch_size=32, shuffle=False)
+    return train_loader, test_loader
+
+
 def run_train_validation(i, experiment: dict):
-    num_classes = 10
+    global LABELS
+
+    dataset_name = experiment.get("dataset", "CWRU")
+    if dataset_name == "PU":
+        num_classes = 3
+        LABELS = ["Healthy", "InnerRace", "OuterRace"]
+    else:
+        num_classes = 10
+        LABELS = [
+            "Normal",
+            "0.007-Ball",
+            "0.014-Ball",
+            "0.021-Ball",
+            "0.007-InnerRace",
+            "0.014-InnerRace",
+            "0.021-InnerRace",
+            "0.007-OuterRace",
+            "0.014-OuterRace",
+            "0.021-OuterRace",
+        ]
+
     model_configs = get_model_config(num_classes)
 
     experiment_name = experiment["name"]
@@ -366,14 +465,11 @@ def run_train_validation(i, experiment: dict):
 
     results = []
 
-    dataset = load_dataset(experiment)
-
     model_name = experiment["model_name"]
     cfg = model_configs[model_name]
 
     split_results = []
     for i in range(experiment["number_of_random_splits"]):
-
         model = cfg["model"](**cfg["hyperparameters"]).to(device)
         optimizer = cfg["optimizer"](model)
         callbacks = []
@@ -384,40 +480,16 @@ def run_train_validation(i, experiment: dict):
             f"Training {model_name}, number of parameters: {count_parameters(model):,}"
         )
 
-        X_train, X_test, y_train, y_test = train_test_split(
-            dataset.X, dataset.y, test_size=0.2, shuffle=True
-        )
-
-        # ## Select DE channel only
-        X_train = np.expand_dims(X_train[:, 1, :], axis=1)
-        X_test = np.expand_dims(X_test[:, 1, :], axis=1)
-        print(f"train_set shape: {X_train.shape}, test_set shape: {y_train.shape}")
-
-        if experiment["test_with_noise"]:
-            X_test = add_noise_data(X_test, experiment["test_noise_config"]["snr_dB"])
-        with_augmentation = experiment["train_augmentation"]
-        if with_augmentation:
-            X_train_noisy = add_noise_data(
-                X_train, experiment["train_noise_config"]["snr_dB"]
+        if dataset_name == "PU":
+            train_loader, test_loader = prepare_pu_data(experiment, i)
+            print(
+                f"Train set size: {len(train_loader)}, Test set size: {len(test_loader)}"
             )
-            X_train = np.vstack((X_train_noisy, X_train))
-            y_train = np.hstack((y_train, y_train))
-            indeces = np.arange(len(X_train))
-            np.random.shuffle(indeces)
-            X_train = X_train[indeces]
-            y_train = y_train[indeces]
-
-        train_set = torch.utils.data.TensorDataset(
-            torch.tensor(X_train, dtype=torch.float32),
-            torch.tensor(y_train, dtype=torch.long),
-        )
-        test_set = torch.utils.data.TensorDataset(
-            torch.tensor(X_test, dtype=torch.float32),
-            torch.tensor(y_test, dtype=torch.long),
-        )
-        train_loader = DataLoader(train_set, batch_size=32, shuffle=True)
-        test_loader = DataLoader(test_set, batch_size=32, shuffle=False)
-        print(f"Train set size: {len(train_set)}, Test set size: {len(test_set)}")
+        else:
+            train_loader, test_loader = prepare_cwru_data(experiment)
+            print(
+                f"Train set size: {len(train_loader)}, Test set size: {len(test_loader)}"
+            )
 
         result_split = train_validate_model(
             train_loader=train_loader,
@@ -533,6 +605,12 @@ if __name__ == "__main__":
         default=1,
         help="Number of random splits",
     )
+    parser.add_argument(
+        "--dataset",
+        choices=["CWRU", "PU"],
+        default="CWRU",
+        help="Dataset to use",
+    )
 
     args = parser.parse_args()
     experiments = create_experiments(
@@ -544,4 +622,7 @@ if __name__ == "__main__":
         models=args.models,
         number_of_random_splits=args.random_splits,
     )
+    # Attach dataset selection to each experiment
+    for exp in experiments:
+        exp["dataset"] = args.dataset
     main(experiments)
