@@ -66,8 +66,18 @@ def _log_to_summary_writer(
 ):
     """Logs hyperparameters and metrics to TensorBoard."""
     best_val_acc = np.max(history["val_acc"])
+    acceptable_hps = {}
+    for key, value in hyperparameters.items():
+        if (
+            isinstance(value, int)
+            or isinstance(value, float)
+            or isinstance(value, str)
+            or isinstance(value, bool)
+            or isinstance(value, torch.Tensor)
+        ):
+            acceptable_hps[key] = value
     summaryWriter.add_hparams(
-        hparam_dict=hyperparameters,
+        hparam_dict=acceptable_hps,
         metric_dict={
             "train_acc": np.max(history["train_acc"]),
             "train_loss": np.min(history["train_loss"]),
@@ -232,7 +242,7 @@ def scale_data(train_data, test_data):
     Returns:
         tuple: Scaled training and testing data.
     """
-    scaler = MinMaxScaler()
+    scaler = MinMaxScaler(feature_range=(-1, 1))
     num_samples, num_channels, signal_length = train_data.shape
     train_data_reshaped = train_data.reshape(num_samples, -1)
     test_data_reshaped = test_data.reshape(test_data.shape[0], -1)
@@ -277,8 +287,8 @@ def run_cross_validation(i, experiment: dict):
         X_train, X_test = dataset.X[train_idx], dataset.X[val_idx]
         y_train, y_test = dataset.y[train_idx], dataset.y[val_idx]
 
-        if experiment["model_name"].startswith("kan"):
-            X_train, X_test = scale_data(X_train, X_test)
+        X_train, X_test = scale_data(X_train, X_test)
+
         print(f"Fold {fold + 1}/{kfold.n_splits}")
         if experiment["test_with_noise"]:
             print("Adding noise to test data", X_test.shape)
@@ -356,9 +366,17 @@ def run_cross_validation(i, experiment: dict):
     save_results(results, experiment_name, cross_validation=True)
 
 
-def prepare_cwru_data(
-    experiment: dict, X_train, X_test, y_train, y_test
-) -> tuple[DataLoader, DataLoader]:
+def prepare_cwru_data(experiment: dict) -> tuple[DataLoader, DataLoader]:
+    data_processor = load_cwru_dataset(experiment)
+    data_processor.X = data_processor.X[:, 1, :].reshape(
+        data_processor.X.shape[0], 1, -1
+    )
+    X_train, X_test, y_train, y_test = train_test_split(
+        data_processor.X, data_processor.y, test_size=0.2
+    )
+
+    X_train, X_test = scale_data(X_train, X_test)
+
     if experiment["test_with_noise"]:
         X_test = add_noise_data(X_test, experiment["test_noise_config"]["snr_dB"])
     with_augmentation = experiment["train_augmentation"]
@@ -404,6 +422,8 @@ def prepare_pu_data(
         data_processor.data_test,
     )
 
+    train_set.X, test_set.X = scale_data(train_set.X, test_set.X)
+
     if experiment["test_with_noise"]:
         test_set = add_noise_data(test_set, experiment["test_noise_config"]["snr_dB"])
     if experiment["train_augmentation"]:
@@ -418,9 +438,6 @@ def prepare_pu_data(
         np.random.shuffle(indeces)
         train_set.X = X_train[indeces]
         train_set.y = y_train[indeces]
-
-    print(train_set.X.shape)
-    print(test_set.X.shape)
 
     train_loader = DataLoader(train_set, batch_size=32, shuffle=True)
     test_loader = DataLoader(test_set, batch_size=32, shuffle=False)
@@ -482,14 +499,8 @@ def run_train_validation(i, experiment: dict):
 
         if dataset_name == "PU":
             train_loader, test_loader = prepare_pu_data(experiment, i)
-            print(
-                f"Train set size: {len(train_loader)}, Test set size: {len(test_loader)}"
-            )
         else:
             train_loader, test_loader = prepare_cwru_data(experiment)
-            print(
-                f"Train set size: {len(train_loader)}, Test set size: {len(test_loader)}"
-            )
 
         result_split = train_validate_model(
             train_loader=train_loader,
@@ -531,7 +542,7 @@ def load_dataset_for_cross_validation(experiment: dict):
     )
 
 
-def load_dataset(experiment: dict):
+def load_cwru_dataset(experiment: dict):
     """
     Loads train and test datasets based on experiment configuration.
 

@@ -3,7 +3,7 @@ from torch import nn
 from kan import KANLayer, KAN
 from tqdm import tqdm
 from matplotlib import pyplot as plt
-from kan_relu import ReLUKANLayer
+from models.relu_kan import ReLUKANLayer
 from sklearn.preprocessing import MinMaxScaler
 
 
@@ -123,7 +123,7 @@ if __name__ == "__main__":
     kanModel.speed(True)
 
     ### KAN Relu
-    reluKan = ReLUKANLayer(1, 1, k=3, g=50, sigma=12.0).to(device)
+    reluKan = ReLUKANLayer(1, 1, k=3, g=50, grid_range=[0, 4 * torch.pi]).to(device)
     optimizer_relu = torch.optim.Adam(reluKan.parameters(), lr=0.001)
     criterion_relu = nn.MSELoss()
 
