@@ -137,10 +137,10 @@ class TransformerEncoderBlockReLUKAN(nn.Module):
         )
         self.feedforward = nn.Sequential(
             ReLUKANLayer(
-                embedding_dim, feedforward_dim, k=k, g=g, grid_range=grid_range
+                in_dim=embedding_dim, out_dim=feedforward_dim, k=k, g=g, grid_range=grid_range
             ),
             ReLUKANLayer(
-                feedforward_dim, embedding_dim, k=k, g=g, grid_range=grid_range
+                in_dim=feedforward_dim, out_dim=embedding_dim, k=k, g=g, grid_range=grid_range
             ),
         )
 

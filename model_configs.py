@@ -55,7 +55,7 @@ def get_mlp_classifier_model_config(num_classes) -> dict:
             "hidden_dim": 1024,
             "num_classes": num_classes,
         },
-        "epochs": 20,
+        "epochs": 32,
     }
 
 
@@ -68,14 +68,13 @@ def get_kan_classifier_model_config(num_classes) -> dict:
             create_early_stop_cb(patience=5, min_delta=0.01),
         ],
         "hyperparameters": {
-            "hidden_dim": 512,
             "input_dim_per_channel": 2048,
             "spline_order": 3,
             "grid_size": 10,
-            "grid_range": [-9, 11],  ## Maximum and minimum of PU dataset
+            "grid_range": [-4, 4],
             "num_classes": num_classes,
         },
-        "epochs": 20,
+        "epochs": 32,
     }
 
 
@@ -88,14 +87,13 @@ def get_relu_kan_classifier_model_config(num_classes) -> dict:
             create_early_stop_cb(patience=5, min_delta=0.01),
         ],
         "hyperparameters": {
-            "hidden_dim": 512,
             "input_dim_per_channel": 2048,
             "spline_order": 3,
             "grid_size": 10,
-            "grid_range": [-1, 1],
+            "grid_range": [-4, 4],
             "num_classes": num_classes,
         },
-        "epochs": 20,
+        "epochs": 32,
     }
 
 
@@ -147,7 +145,6 @@ def get_relu_kan_transformer_encoder_classifier_model_config(num_classes) -> dic
             "classifier_grid_size": 10,
             "classifier_spline_order": 3,
             "number_of_channels": 1,
-            "sigma": 2.0,
             "num_classes": num_classes,
         },
         "epochs": 32,
@@ -217,7 +214,9 @@ def get_relu_kan_conv_classifier_model_config(num_classes) -> dict:
         "hyperparameters": {
             "num_channels": 1,
             "num_classes": num_classes,
-            "sigma": 2.0,
+            "k": 3,
+            "grid_range": [-4, 4],
+            "grid_size": 5,
         },
         "epochs": 32,
     }

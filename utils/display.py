@@ -1,3 +1,7 @@
+import matplotlib
+
+matplotlib.use("TkAgg")
+
 import torch
 import matplotlib.pyplot as plt
 from matplotlib.figure import FigureBase

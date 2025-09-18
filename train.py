@@ -22,12 +22,14 @@ from utils.results import save_results
 from torch.multiprocessing.spawn import spawn
 from sklearn.model_selection import train_test_split
 import signal
-from sklearn.preprocessing import MinMaxScaler
+from sklearn.preprocessing import StandardScaler
 
 train_seed = 42
 
+DEBUG = False
+
 # Define constants and labels
-LABELS = [
+CWRU_LABELS = [
     "Normal",
     "0.007-Ball",
     "0.014-Ball",
@@ -39,6 +41,8 @@ LABELS = [
     "0.014-OuterRace",
     "0.021-OuterRace",
 ]
+
+PU_LABELS = ["Healthy", "InnerRace", "OuterRace"]
 
 
 def count_parameters(model):
@@ -103,8 +107,9 @@ def train_validate_model(
     device,
     hyperparameters,
     experiment_name,
+    dataset_name,
 ):
-    timestamp = time.strftime("%Y-%m-%d_%H:%M:%S")
+    timestamp = time.strftime("%Y-%m-%d_%H_%M_%S")
     checkpoint_path = f"checkpoints/{experiment_name}/{name}.pt"
     images_path = f"results/{experiment_name}/images/"
     history_path = f"results/{experiment_name}/history/"
@@ -124,11 +129,17 @@ def train_validate_model(
         log_dir=f"results/logs/{experiment_name}/{name}_{timestamp}",
     )
 
+    labels = CWRU_LABELS if dataset_name == "CWRU" else PU_LABELS
+
     ## Validate Raw model
     model.eval()
     with torch.no_grad():
         y_pred, y_true, validation_loss, metrics = validate_model(
-            model, test_loader, None, device, LABELS
+            model,
+            test_loader,
+            None,
+            device,
+            labels,
         )
         print(f"Raw model validation loss: {validation_loss}")
         print(f"Raw model validation metrics: {metrics}")
@@ -152,13 +163,17 @@ def train_validate_model(
     )
 
     y_pred, y_true, validation_loss, metrics = validate_model(
-        model, test_loader, checkpoint_path, device, LABELS
+        model,
+        test_loader,
+        checkpoint_path,
+        device,
+        labels,
     )
 
     figure = display_confusion_matrix_by_pred(
         y_pred,
         y_true,
-        labels=LABELS,
+        labels=labels,
         save=True,
         normalize=True,
         model_name=name,
@@ -208,7 +223,7 @@ def main(experiments: list[dict]):
         if experiment["scoring_method"] == "cross_validation":
             spawn(run_cross_validation, nprocs=nprocs, args=(experiment,))
         else:
-            spawn(run_train_validation, nprocs=nprocs, args=[experiment])
+            spawn(run_train_validation, nprocs=nprocs, args=[experiment, DEBUG])
 
 
 def add_noise_data(signal, noise_level):
@@ -242,7 +257,7 @@ def scale_data(train_data, test_data):
     Returns:
         tuple: Scaled training and testing data.
     """
-    scaler = MinMaxScaler(feature_range=(-1, 1))
+    scaler = StandardScaler()
     num_samples, num_channels, signal_length = train_data.shape
     train_data_reshaped = train_data.reshape(num_samples, -1)
     test_data_reshaped = test_data.reshape(test_data.shape[0], -1)
@@ -357,6 +372,7 @@ def run_cross_validation(i, experiment: dict):
             device=device,
             hyperparameters=cfg.get("hyperparameters", {}),  # Pass hyperparameters
             experiment_name=fold_experiment_name,
+            dataset_name=experiment["dataset"],
         )
         if not (model_name in results):
             results[model_name] = []
@@ -366,7 +382,9 @@ def run_cross_validation(i, experiment: dict):
     save_results(results, experiment_name, cross_validation=True)
 
 
-def prepare_cwru_data(experiment: dict) -> tuple[DataLoader, DataLoader]:
+def prepare_cwru_data(
+    experiment: dict, debug: bool = False
+) -> tuple[DataLoader, DataLoader]:
     data_processor = load_cwru_dataset(experiment)
     data_processor.X = data_processor.X[:, 1, :].reshape(
         data_processor.X.shape[0], 1, -1
@@ -374,6 +392,12 @@ def prepare_cwru_data(experiment: dict) -> tuple[DataLoader, DataLoader]:
     X_train, X_test, y_train, y_test = train_test_split(
         data_processor.X, data_processor.y, test_size=0.2
     )
+
+    if debug:
+        X_train = X_train[:100]
+        X_test = X_test[:100]
+        y_train = y_train[:100]
+        y_test = y_test[:100]
 
     X_train, X_test = scale_data(X_train, X_test)
 
@@ -405,8 +429,9 @@ def prepare_cwru_data(experiment: dict) -> tuple[DataLoader, DataLoader]:
 
 
 def prepare_pu_data(
-    experiment: dict, trial_count: int = 1
+    experiment: dict, trial_count: int = 1, debug: bool = False
 ) -> tuple[DataLoader, DataLoader]:
+    device = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
     data_processor = PU_DatasetProcessor(
         rdir="./data/dataset/PU",
         seed=train_seed,
@@ -422,7 +447,21 @@ def prepare_pu_data(
         data_processor.data_test,
     )
 
+    if debug:
+        train_set = PU_Dataset(
+            f"./data/dataset/PU/processed/data_train_{trial_count}_debug",
+            data_processor.data_train[:10],
+        )
+        test_set = PU_Dataset(
+            f"./data/dataset/PU/processed/data_test_{trial_count}_debug",
+            data_processor.data_test[:10],
+        )
+        print(f"Debug mode: {debug}")
+        print(f"Train set size: {len(train_set)}, Test set size: {len(test_set)}")
+
     train_set.X, test_set.X = scale_data(train_set.X, test_set.X)
+    train_set.X = torch.from_numpy(train_set.X).to(device)
+    test_set.X = torch.from_numpy(test_set.X).to(device)
 
     if experiment["test_with_noise"]:
         test_set = add_noise_data(test_set, experiment["test_noise_config"]["snr_dB"])
@@ -436,35 +475,21 @@ def prepare_pu_data(
         y_train = np.hstack((y_train, y_train))
         indeces = np.arange(len(train_set))
         np.random.shuffle(indeces)
-        train_set.X = X_train[indeces]
-        train_set.y = y_train[indeces]
+        train_set.X = torch.from_numpy(X_train[indeces])
+        train_set.y = torch.from_numpy(y_train[indeces])
 
     train_loader = DataLoader(train_set, batch_size=32, shuffle=True)
     test_loader = DataLoader(test_set, batch_size=32, shuffle=False)
     return train_loader, test_loader
 
 
-def run_train_validation(i, experiment: dict):
-    global LABELS
-
+def run_train_validation(i, experiment: dict, debug: bool = False):
     dataset_name = experiment.get("dataset", "CWRU")
+    num_classes = 0
     if dataset_name == "PU":
         num_classes = 3
-        LABELS = ["Healthy", "InnerRace", "OuterRace"]
     else:
         num_classes = 10
-        LABELS = [
-            "Normal",
-            "0.007-Ball",
-            "0.014-Ball",
-            "0.021-Ball",
-            "0.007-InnerRace",
-            "0.014-InnerRace",
-            "0.021-InnerRace",
-            "0.007-OuterRace",
-            "0.014-OuterRace",
-            "0.021-OuterRace",
-        ]
 
     model_configs = get_model_config(num_classes)
 
@@ -475,6 +500,7 @@ def run_train_validation(i, experiment: dict):
     ensure_dir(f"results/{experiment_name}/history")
     ensure_dir(f"results/{experiment_name}/images")
     ensure_dir(f"results/{experiment_name}/models")
+    ensure_dir(f"results/models")
 
     # Device setup
     device = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
@@ -498,9 +524,9 @@ def run_train_validation(i, experiment: dict):
         )
 
         if dataset_name == "PU":
-            train_loader, test_loader = prepare_pu_data(experiment, i)
+            train_loader, test_loader = prepare_pu_data(experiment, i, debug)
         else:
-            train_loader, test_loader = prepare_cwru_data(experiment)
+            train_loader, test_loader = prepare_cwru_data(experiment, debug)
 
         result_split = train_validate_model(
             train_loader=train_loader,
@@ -513,6 +539,7 @@ def run_train_validation(i, experiment: dict):
             device=device,
             hyperparameters=cfg.get("hyperparameters", {}),  # Pass hyperparameters
             experiment_name=f"{experiment_name}_{i}",
+            dataset_name=experiment["dataset"],
         )
         split_results.append(result_split)
 
@@ -569,12 +596,12 @@ if __name__ == "__main__":
         "--models",
         nargs="+",
         default=[
+            "mlp_classifier",
+            "relu_kan_classifier",
+            "kan_classifier",
             "mlp_transformer_encoder_classifier",
             "relu_kan_transformer_encoder_classifier",
             "kan_transformer_encoder_classifier",
-            "kan_classifier",
-            "relu_kan_classifier",
-            "mlp_classifier",
             "kan_conv_classifier",
             "relu_kan_conv_classifier",
             "mlp_conv_classifier",
@@ -611,7 +638,7 @@ if __name__ == "__main__":
         help="Experiment name",
     )
     parser.add_argument(
-        "--random_splits",
+        "--trials",
         type=int,
         default=1,
         help="Number of random splits",
@@ -623,7 +650,16 @@ if __name__ == "__main__":
         help="Dataset to use",
     )
 
+    parser.add_argument(
+        "--debug",
+        action="store_true",
+        default=0,
+        help="Debug mode: When enabled, only subset of the data is used. Default is False",
+    )
+
     args = parser.parse_args()
+    DEBUG = args.debug if args.debug else False
+    print(f"Debug mode: {DEBUG}")
     experiments = create_experiments(
         name=args.experiment,
         test_with_noise=args.test_with_noise,
@@ -631,7 +667,7 @@ if __name__ == "__main__":
         scoring_method=args.scoring_method,
         noise_levels=args.noise_levels,
         models=args.models,
-        number_of_random_splits=args.random_splits,
+        number_of_random_splits=args.trials,
     )
     # Attach dataset selection to each experiment
     for exp in experiments:
