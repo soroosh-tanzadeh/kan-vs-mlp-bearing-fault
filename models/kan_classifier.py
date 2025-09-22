@@ -15,7 +15,7 @@ class KANClassifier(nn.Module):
     ):
         super(KANClassifier, self).__init__()
         self.classifier = KAN(
-            width=[2048, 128, 64, 32, 10],
+            width=[2048, 128, 64, 32, num_classes],
             grid=grid_size,
             k=spline_order,
             grid_range=grid_range,

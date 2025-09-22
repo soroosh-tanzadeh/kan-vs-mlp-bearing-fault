@@ -43,6 +43,16 @@ def save_history(history, metric, path):
     return
 
 
+def load_history_acc(history_path):
+    history = pd.read_csv(history_path)
+    return history
+
+
+def load_history_loss(history_path):
+    history = pd.read_csv(history_path)
+    return history
+
+
 def display_confusion_matrix_by_pred(
     y_pred,
     y_true,

@@ -1,5 +1,7 @@
 # train.py
 import argparse
+from datetime import datetime
+import os
 import torch
 import shutil
 import time
@@ -10,6 +12,8 @@ from utils.display import (
     save_history,
     display_history,
     display_confusion_matrix_by_pred,
+    load_history_acc,
+    load_history_loss,
 )
 from utils.validate import validate_model
 from utils.train import train, ensure_dir
@@ -19,9 +23,7 @@ from experiment_configs import create_experiments
 from torch.utils.tensorboard import SummaryWriter
 from sklearn.model_selection import KFold
 from utils.results import save_results
-from torch.multiprocessing.spawn import spawn
 from sklearn.model_selection import train_test_split
-import signal
 from sklearn.preprocessing import StandardScaler
 
 train_seed = 42
@@ -144,31 +146,61 @@ def train_validate_model(
         print(f"Raw model validation loss: {validation_loss}")
         print(f"Raw model validation metrics: {metrics}")
 
-    history = train(
-        model=model,
-        epochs=epochs,
-        dataloader_train=train_loader,
-        dataloader_val=test_loader,
-        optimizer=optimizer,
-        callbacks=callbacks,
-        summaryWriter=summaryWriter,
-        criterion=torch.nn.CrossEntropyLoss(),
-        device=device,
-    )
+    ## If previous checkpoint exists, and it is not older than 1 day, load it
+    checkpoint_found = False
+    model_path = f"results/models/{name}_{experiment_name}_{timestamp}.pt"
+    for file in os.listdir(f"results/models/"):
+        if file.endswith(".pt") and file.startswith(f"{name}_{experiment_name}_"):
+            file_stored_time = datetime.strptime(
+                file.replace(f"{name}_{experiment_name}_", "").replace(".pt", ""),
+                "%Y-%m-%d_%H_%M_%S",
+            )
+            if time.time() - file_stored_time.timestamp() < 24 * 3600:
+                model.load_state_dict(torch.load(f"results/models/{file}"))
+                print(f"Loaded checkpoint from {file}")
+                checkpoint_found = True
+                model_path = f"results/models/{file}"
+                break
+    else:
+        print("No checkpoint found")
 
-    _save_and_visualize_history(history, name, images_path, history_path)
-
-    shutil.copyfile(
-        checkpoint_path, f"results/models/{name}_{experiment_name}_{timestamp}.pt"
-    )
+    if not checkpoint_found:
+        history = train(
+            model=model,
+            epochs=epochs,
+            dataloader_train=train_loader,
+            dataloader_val=test_loader,
+            optimizer=optimizer,
+            callbacks=callbacks,
+            summaryWriter=summaryWriter,
+            criterion=torch.nn.CrossEntropyLoss(),
+            device=device,
+        )
+        _save_and_visualize_history(history, name, images_path, history_path)
+        shutil.copyfile(
+            checkpoint_path,
+            f"results/models/{name}_{experiment_name}_{timestamp}.pt",
+        )
+    else:
+        history_acc = load_history_acc(f"{history_path}/{name}_acc.csv")
+        history_loss = load_history_loss(f"{history_path}/{name}_loss.csv")
+        history = {
+            "train_acc": history_acc["train_acc"],
+            "val_acc": history_acc["val_acc"],
+            "train_loss": history_loss["train_loss"],
+            "val_loss": history_loss["val_loss"],
+        }
+        _save_and_visualize_history(history, name, images_path, history_path)
 
     y_pred, y_true, validation_loss, metrics = validate_model(
         model,
         test_loader,
-        checkpoint_path,
+        model_path,
         device,
         labels,
     )
+
+    print(f"Metrics: {metrics}")
 
     figure = display_confusion_matrix_by_pred(
         y_pred,
@@ -205,25 +237,15 @@ def train_validate_model(
     }
 
 
-class GracefulKiller:
-    kill_now = False
-
-    def __init__(self):
-        signal.signal(signal.SIGINT, self.exit_gracefully)
-        signal.signal(signal.SIGTERM, self.exit_gracefully)
-
-    def exit_gracefully(self, signum, frame):
-        self.kill_now = True
-
-
 def main(experiments: list[dict]):
     # Get model configurations
-    nprocs = 1
+    i = 0
     for experiment in experiments:
         if experiment["scoring_method"] == "cross_validation":
-            spawn(run_cross_validation, nprocs=nprocs, args=(experiment,))
+            run_cross_validation(i, experiment)
         else:
-            spawn(run_train_validation, nprocs=nprocs, args=[experiment, DEBUG])
+            run_train_validation(i, experiment, DEBUG)
+        i += 1
 
 
 def add_noise_data(signal, noise_level):
@@ -596,12 +618,12 @@ if __name__ == "__main__":
         "--models",
         nargs="+",
         default=[
-            "mlp_classifier",
-            "relu_kan_classifier",
-            "kan_classifier",
-            "mlp_transformer_encoder_classifier",
-            "relu_kan_transformer_encoder_classifier",
-            "kan_transformer_encoder_classifier",
+            # "mlp_classifier",
+            # "relu_kan_classifier",
+            # "kan_classifier",
+            # "mlp_transformer_encoder_classifier",
+            # "relu_kan_transformer_encoder_classifier",
+            # "kan_transformer_encoder_classifier",
             "kan_conv_classifier",
             "relu_kan_conv_classifier",
             "mlp_conv_classifier",
