@@ -1,5 +1,6 @@
 import torch.nn as nn
 from .kan_conv import ConvKAN1D, ConvReLUKAN1D
+from .conv import Conv1d
 
 
 class MlpConvClassifierModel(nn.Module):
@@ -16,19 +17,19 @@ class MlpConvClassifierModel(nn.Module):
         """
         super().__init__()
         self.block1 = nn.Sequential(
-            nn.Conv1d(num_channels, 8, 13, padding="same"), nn.ReLU(), nn.MaxPool1d(2)
+            Conv1d(num_channels, 8, 13, padding="same"), nn.ReLU(), nn.MaxPool1d(2)
         )  # (1024, 16)
         self.block2 = nn.Sequential(
-            nn.Conv1d(8, 16, 9, padding="same"), nn.ReLU(), nn.MaxPool1d(2)
+            Conv1d(8, 16, 9, padding="same"), nn.ReLU(), nn.MaxPool1d(2)
         )  # (512, 32)
         self.block3 = nn.Sequential(
-            nn.Conv1d(16, 32, 7, padding="same"), nn.ReLU(), nn.MaxPool1d(2)
+            Conv1d(16, 32, 8, padding="same"), nn.ReLU(), nn.MaxPool1d(2)
         )  # (256, 64)
         self.block4 = nn.Sequential(
-            nn.Conv1d(32, 64, 3, padding="same"), nn.ReLU(), nn.MaxPool1d(2)
+            Conv1d(32, 64, 3, padding="same"), nn.ReLU(), nn.MaxPool1d(2)
         )  # (128, 64)
         self.block5 = nn.Sequential(
-            nn.Conv1d(64, 128, 3, padding="same"), nn.ReLU(), nn.MaxPool1d(2)
+            Conv1d(64, 128, 3, padding="same"), nn.ReLU(), nn.MaxPool1d(2)
         )  # (64, 128)
 
         self.flattenLayer = nn.Flatten()
@@ -52,12 +53,7 @@ class MlpConvClassifierModel(nn.Module):
 
 
 class KANConvClassifierModel(nn.Module):
-    def __init__(self, 
-        num_channels, num_classes,
-        k=3,
-        grid_size=5,
-        grid_range=[-4, 4]
-    ):
+    def __init__(self, num_channels, num_classes, k=3, grid_size=5, grid_range=[-4, 4]):
         """
         Initialize the KANClassifierConv5BlockModel.
 
@@ -71,45 +67,68 @@ class KANConvClassifierModel(nn.Module):
         super().__init__()
         self.block1 = nn.Sequential(
             ConvKAN1D(
-                in_channels=num_channels, out_channels=8, kernel_size=13, padding="same", 
+                in_channels=num_channels,
+                out_channels=8,
+                kernel_size=13,
+                padding="same",
                 grid_size=grid_size,
                 k=k,
                 grid_range=grid_range,
             ),
             nn.MaxPool1d(2),
-            nn.LayerNorm(normalized_shape=(8, 1024))
+            nn.LayerNorm(normalized_shape=(8, 1024)),
         )  # (1024, 16)
         self.block2 = nn.Sequential(
-            ConvKAN1D(in_channels=8, out_channels=16, kernel_size=9, padding="same",
-                    k=3,
-                    grid_size=5,
-                    grid_range=[-4, 4]),
+            ConvKAN1D(
+                in_channels=8,
+                out_channels=16,
+                kernel_size=9,
+                padding="same",
+                k=3,
+                grid_size=5,
+                grid_range=[-4, 4],
+            ),
             nn.MaxPool1d(2),
-            nn.LayerNorm(normalized_shape=(16, 512))
+            nn.LayerNorm(normalized_shape=(16, 512)),
         )  # (512, 32)
         self.block3 = nn.Sequential(
-            ConvKAN1D(in_channels=16, out_channels=32, kernel_size=7, padding="same",            
-                    k=3,
-                    grid_size=5,
-                    grid_range=[-4, 4]),
+            ConvKAN1D(
+                in_channels=16,
+                out_channels=32,
+                kernel_size=7,
+                padding="same",
+                k=3,
+                grid_size=5,
+                grid_range=[-4, 4],
+            ),
             nn.MaxPool1d(2),
-            nn.LayerNorm(normalized_shape=(32, 256))
+            nn.LayerNorm(normalized_shape=(32, 256)),
         )  # (256, 64)
         self.block4 = nn.Sequential(
-            ConvKAN1D(in_channels=32, out_channels=64, kernel_size=3, padding="same",
-                        k=3,
-                        grid_size=5,
-                        grid_range=[-4, 4]),
+            ConvKAN1D(
+                in_channels=32,
+                out_channels=64,
+                kernel_size=3,
+                padding="same",
+                k=3,
+                grid_size=5,
+                grid_range=[-4, 4],
+            ),
             nn.MaxPool1d(2),
-            nn.LayerNorm(normalized_shape=(64, 128))
+            nn.LayerNorm(normalized_shape=(64, 128)),
         )  # (128, 64)
         self.block5 = nn.Sequential(
-            ConvKAN1D(in_channels=64, out_channels=128, kernel_size=3, padding="same",
-                        k=3,
-                        grid_size=5,
-                        grid_range=[-4, 4]),
+            ConvKAN1D(
+                in_channels=64,
+                out_channels=128,
+                kernel_size=3,
+                padding="same",
+                k=3,
+                grid_size=5,
+                grid_range=[-4, 4],
+            ),
             nn.MaxPool1d(2),
-            nn.LayerNorm(normalized_shape=(128, 64))
+            nn.LayerNorm(normalized_shape=(128, 64)),
         )  # (64, 128)
 
         self.flattenLayer = nn.Flatten()
@@ -133,14 +152,7 @@ class KANConvClassifierModel(nn.Module):
 
 
 class ReLUKANConvClassifierModel(nn.Module):
-    def __init__(
-        self,
-        num_channels,
-        num_classes,
-        k=3,
-        grid_size=5,
-        grid_range=[-4, 4]
-    ):
+    def __init__(self, num_channels, num_classes, k=3, grid_size=5, grid_range=[-4, 4]):
         """
         Initialize the KANClassifierConv5BlockModel.
 
@@ -163,7 +175,8 @@ class ReLUKANConvClassifierModel(nn.Module):
                 grid_range=grid_range,
             ),
             nn.MaxPool1d(2),
-            nn.LayerNorm(normalized_shape=(8, 1024))
+            nn.LayerNorm(normalized_shape=(8, 1024)),
+            nn.Dropout(0.1),
         )  # (1024, 8)
         self.block2 = nn.Sequential(
             ConvReLUKAN1D(
@@ -176,7 +189,8 @@ class ReLUKANConvClassifierModel(nn.Module):
                 grid_range=grid_range,
             ),
             nn.MaxPool1d(2),
-            nn.LayerNorm(normalized_shape=(16, 512))
+            nn.LayerNorm(normalized_shape=(16, 512)),
+            nn.Dropout(0.1),
         )  # (512, 16)
         self.block3 = nn.Sequential(
             ConvReLUKAN1D(
@@ -189,7 +203,8 @@ class ReLUKANConvClassifierModel(nn.Module):
                 grid_range=grid_range,
             ),
             nn.MaxPool1d(2),
-            nn.LayerNorm(normalized_shape=(32, 256))
+            nn.LayerNorm(normalized_shape=(32, 256)),
+            nn.Dropout(0.1),
         )  # (256, 32)
         self.block4 = nn.Sequential(
             ConvReLUKAN1D(
@@ -202,7 +217,8 @@ class ReLUKANConvClassifierModel(nn.Module):
                 grid_range=grid_range,
             ),
             nn.MaxPool1d(2),
-            nn.LayerNorm(normalized_shape=(64, 128))
+            nn.LayerNorm(normalized_shape=(64, 128)),
+            nn.Dropout(0.1),
         )  # (128, 64)
         self.block5 = nn.Sequential(
             ConvReLUKAN1D(
@@ -215,13 +231,17 @@ class ReLUKANConvClassifierModel(nn.Module):
                 grid_range=grid_range,
             ),
             nn.MaxPool1d(2),
-            nn.LayerNorm(normalized_shape=(128, 64))
+            nn.LayerNorm(normalized_shape=(128, 64)),
+            nn.Dropout(0.1),
         )  # (64, 128)
 
         self.flattenLayer = nn.Flatten()
         # 64*128
         self.dense = nn.Sequential(
-            nn.Linear(64 * 128, 64), nn.ReLU(), nn.Linear(64, num_classes)
+            nn.Dropout(0.1),
+            nn.Linear(64 * 128, 64),
+            nn.ReLU(),
+            nn.Linear(64, num_classes),
         )
 
     def forward(self, x):
