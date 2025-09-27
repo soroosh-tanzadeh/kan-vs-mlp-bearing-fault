@@ -1,6 +1,8 @@
 import os
 import json
+import math
 import argparse
+from matplotlib import pyplot as plt
 from experiment_configs import create_experiments
 
 
@@ -43,6 +45,62 @@ def main(name, experiments: dict):
 
     with open(f"results/results_{name}.json", "w") as resultsFile:
         json.dump(results, resultsFile)
+
+    plot_radar_chart(results, output_file=f"results/results_radar_chart_{name}.png")
+
+
+def plot_radar_chart(data, output_file="radar_chart.png"):
+    # Metrics to display
+    metrics = ["accuracy_mean", "precision_mean", "recall_mean", "f1_mean"]
+    metric_labels = ["Accuracy", "Precision", "Recall", "F1 Score"]
+    num_metrics = len(metrics)
+
+    # Prepare data
+    models = list(data.keys())
+    values = [
+        [data[model][metric] / 100 for metric in metrics] for model in models
+    ]  # Normalize to 0-1
+    # Close the loop for each model
+    values = [v + [v[0]] for v in values]
+
+    # Angles for each metric
+    angles = [n / float(num_metrics) * 2 * math.pi for n in range(num_metrics)]
+    angles += angles[:1]  # Close the loop
+
+    # Initialize the polar plot
+    fig, ax = plt.subplots(figsize=(8, 8), subplot_kw=dict(polar=True))
+
+    # Plot each model
+    colors = plt.cm.get_cmap(
+        "tab10", len(models)
+    )  # Use tab10 colormap for distinct colors
+    for idx, (model_values, model) in enumerate(zip(values, models)):
+        ax.fill(angles, model_values, color=colors(idx), alpha=0.25, label=model)
+        ax.plot(angles, model_values, color=colors(idx), linewidth=2)
+
+    # Add metric labels
+    ax.set_xticks(angles[:-1])
+    ax.set_xticklabels(metric_labels, fontsize=12)
+
+    # Set radial limits and labels
+    ax.set_rscale("linear")
+    ax.set_ylim(0, 1)
+    ax.set_yticks([0.2, 0.4, 0.6, 0.8, 1.0])
+    ax.set_yticklabels(["20%", "40%", "60%", "80%", "100%"], fontsize=10)
+
+    # Add legend
+    ax.legend(loc="upper right", bbox_to_anchor=(1.3, 1.1), fontsize=10)
+
+    # Add title
+    plt.title("Model Performance Comparison", size=14, y=1.1)
+
+    # Adjust layout to prevent label cutoff
+    plt.tight_layout()
+
+    # Save the plot
+    plt.savefig(output_file, dpi=300, bbox_inches="tight")
+    print(f"Radar chart saved as {output_file}")
+    plt.close()
 
 
 if __name__ == "__main__":
