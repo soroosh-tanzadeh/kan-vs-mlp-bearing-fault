@@ -1,0 +1,1 @@
+{"kan_conv_classifier_small": {"accuracy": "0.8564\u00b10.00892", "precision": "0.007732\u00b10.01155", "recall": "0.007733\u00b10.01045", "f1": "0.007708\u00b10.01088"}, "relu_kan_conv_classifier_small": {"accuracy": "0.8387\u00b10.02502", "precision": "0.007538\u00b10.03447", "recall": "0.007486\u00b10.03312", "f1": "0.007485\u00b10.03389"}}
