@@ -17,6 +17,8 @@ __all__ = [
     "MlpConvClassifierModel",
     "ReLUKANConvClassifierModel",
     "KANConvClassifierModel",
+    "KANConvClassifierModelSmall",
+    "ReLUKANConvClassifierModelSmall",
     "TransformerEncoderBlock",
     "TransformerEncoderBlockKAN",
     "TransformerEncoderBlockReLUKAN",

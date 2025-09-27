@@ -126,7 +126,7 @@ class ConvKAN1D(torch.nn.Module):
         return output
 
     def _calculate_same_padding(self):
-        return self.dilation * (self.kernel_size - 1) // 2
+        return self.dilation * (self.kernel_size) // 2
 
 
 class ConvReLUKAN1D(torch.nn.Module):
@@ -142,7 +142,7 @@ class ConvReLUKAN1D(torch.nn.Module):
         padding_mode: str = "zeros",
         bias: bool = True,
         grid_size: int = 5,
-        spline_order: int = 3,
+        k: int = 3,
         grid_range: list = (-1, 1),
     ):
         """
@@ -197,7 +197,7 @@ class ConvReLUKAN1D(torch.nn.Module):
         self.kan_layer = ReLUKANLayer(
             in_dim=self._in_dim,
             out_dim=out_channels,
-            k=spline_order,
+            k=k,
             g=grid_size,
             grid_range=grid_range,
         )
@@ -239,7 +239,7 @@ class ConvReLUKAN1D(torch.nn.Module):
         return output
 
     def _calculate_same_padding(self):
-        return self.dilation * (self.kernel_size - 1) // 2
+        return self.dilation * (self.kernel_size) // 2
 
 
 if __name__ == "__main__":

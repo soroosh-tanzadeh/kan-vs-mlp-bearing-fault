@@ -4,7 +4,7 @@ import warnings
 import math
 
 
-class Conv1D(torch.nn.Module):
+class Conv1d(torch.nn.Module):
     def __init__(
         self,
         in_channels: int,
@@ -149,14 +149,14 @@ class Conv1D(torch.nn.Module):
         return output
 
     def _calculate_same_padding(self):
-        return self.dilation * (self.kernel_size - 1) // 2
+        return self.dilation * (self.kernel_size) // 2
 
 
 if __name__ == "__main__":
     # Example usage
-    conv = Conv1D(in_channels=1, out_channels=16, kernel_size=3, padding="same")
+    conv = Conv1d(in_channels=1, out_channels=16, kernel_size=3, padding="same")
     input_tensor = torch.randn(
-        5, 1, 8
+        32, 1, 2048
     )  # Batch size of 5, 1 channel, sequence length of 8
     output_tensor = torch.nn.MaxPool1d(2)(conv(input_tensor))
     print(output_tensor.shape)  # Should print the shape of the output tensor

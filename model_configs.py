@@ -9,6 +9,8 @@ from models import (
     KANConvClassifierModel,
     TransformerEncoderClassifierReLUKAN,
     ReLUKANConvClassifierModel,
+    KANConvClassifierModelSmall,
+    ReLUKANConvClassifierModelSmall,
 )
 from utils.callbacks import create_early_stop_cb, create_expo_lr_cb
 
@@ -37,8 +39,12 @@ def get_model_config(num_classes) -> dict:
         "relu_kan_classifier": get_relu_kan_classifier_model_config(num_classes),
         ## Convolutional models
         "kan_conv_classifier": get_kan_conv_classifier_model_config(num_classes),
+        "kan_conv_classifier_small": get_kan_conv_classifier_small_config(num_classes),
         "mlp_conv_classifier": get_mlp_conv_classifier_model_config(num_classes),
         "relu_kan_conv_classifier": get_relu_kan_conv_classifier_model_config(
+            num_classes
+        ),
+        "relu_kan_conv_classifier_small": get_relu_kan_conv_classifier_small_config(
             num_classes
         ),
     }
@@ -189,6 +195,22 @@ def get_kan_conv_classifier_model_config(num_classes) -> dict:
     }
 
 
+def get_kan_conv_classifier_small_config(num_classes) -> dict:
+    return {
+        "model": KANConvClassifierModelSmall,
+        "optimizer": lambda m: Adam(m.parameters(), lr=1e-3),
+        "callbacks": lambda opt: [
+            create_expo_lr_cb(opt, gamma=0.9),
+        ],
+        "hyperparameters": {
+            "num_channels": 1,
+            "grid_size": 8,
+            "num_classes": num_classes,
+        },
+        "epochs": 32,
+    }
+
+
 def get_mlp_conv_classifier_model_config(num_classes) -> dict:
     return {
         "model": MlpConvClassifierModel,
@@ -217,6 +239,22 @@ def get_relu_kan_conv_classifier_model_config(num_classes) -> dict:
             "k": 3,
             "grid_range": [-4, 4],
             "grid_size": 5,
+        },
+        "epochs": 32,
+    }
+
+
+def get_relu_kan_conv_classifier_small_config(num_classes) -> dict:
+    return {
+        "model": ReLUKANConvClassifierModelSmall,
+        "optimizer": lambda m: Adam(m.parameters(), lr=1e-3),
+        "callbacks": lambda opt: [
+            create_expo_lr_cb(opt, gamma=0.9),
+        ],
+        "hyperparameters": {
+            "num_channels": 1,
+            "grid_size": 8,
+            "num_classes": num_classes,
         },
         "epochs": 32,
     }
