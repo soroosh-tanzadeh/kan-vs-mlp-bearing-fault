@@ -7,6 +7,16 @@ from matplotlib import pyplot as plt
 from experiment_configs import create_experiments
 
 
+nameReplace = {
+    "kan_conv_classifier": "CKAN",
+    "relu_kan_conv_classifier": "ReLU-CKAN",
+    "mlp_conv_classifier": "Conv",
+    "relu_kan_conv_classifier_small": "ReLU-CKAN Small",
+    "kan_conv_classifier_small": "CKAN Small",
+    "mlp_conv_classifier_small": "Conv Small",
+}
+
+
 def main(name, experiments: dict):
     results = {}
     for experiment in experiments:
@@ -35,19 +45,20 @@ def main(name, experiments: dict):
 
         results[model_name] = {
             "accuracy_mean": acc["mean"],
-            "precision_mean": precision["mean"]*100,
-            "recall_mean": recall["mean"]*100,
-            "f1_mean": f1["mean"]*100,
-            "accuracy": f"{acc["mean"]:.4}±{accRange:.4}",
-            "precision": f"{precision["mean"]*100:.4}±{precisionRange:.4}",
-            "recall": f"{recall["mean"]*100:.4}±{recallaccRange:.4}",
-            "f1": f"{f1["mean"]*100:.4}±{f1Range:.4}",
+            "precision_mean": precision["mean"] * 100,
+            "recall_mean": recall["mean"] * 100,
+            "f1_mean": f1["mean"] * 100,
+            "accuracy": f"{acc['mean']:.4}±{accRange:.4}",
+            "precision": f"{precision['mean']*100:.4}±{precisionRange:.4}",
+            "recall": f"{recall['mean']*100:.4}±{recallaccRange:.4}",
+            "f1": f"{f1['mean']*100:.4}±{f1Range:.4}",
         }
 
     with open(f"results/results_{name}.json", "w") as resultsFile:
         json.dump(results, resultsFile)
 
     plot_radar_chart(results, output_file=f"results/results_radar_chart_{name}.png")
+
 
 def plot_radar_chart(data, output_file="radar_chart.png"):
     # Metrics to display
@@ -57,7 +68,9 @@ def plot_radar_chart(data, output_file="radar_chart.png"):
 
     # Prepare data
     models = list(data.keys())
-    values = [[data[model][metric] / 100 for metric in metrics] for model in models]  # Normalize to 0-1
+    values = [
+        [data[model][metric] / 100 for metric in metrics] for model in models
+    ]  # Normalize to 0-1
     # Close the loop for each model
     values = [v + [v[0]] for v in values]
 
@@ -70,24 +83,26 @@ def plot_radar_chart(data, output_file="radar_chart.png"):
 
     # Define a custom color palette for high distinguishability
     custom_colors = [
-        '#e41a1c',  # Red
-        '#377eb8',  # Blue
-        '#4daf4a',  # Green
-        '#984ea3',  # Purple
-        '#ff7f00',  # Orange
-        '#ffff33',  # Yellow
-        '#a65628',  # Brown
-        '#f781bf',  # Pink
-        '#999999',  # Gray
-        '#66c2a5',  # Teal
-        '#fc8d62',  # Coral
-        '#8da0cb',  # Light Purple
+        "#e41a1c",  # Red
+        "#377eb8",  # Blue
+        "#4daf4a",  # Green
+        "#984ea3",  # Purple
+        "#ff7f00",  # Orange
+        "#ffff33",  # Yellow
+        "#a65628",  # Brown
+        "#f781bf",  # Pink
+        "#999999",  # Gray
+        "#66c2a5",  # Teal
+        "#fc8d62",  # Coral
+        "#8da0cb",  # Light Purple
     ]
     # Cycle through colors if there are more models than colors
     colors = [custom_colors[i % len(custom_colors)] for i in range(len(models))]
 
     # Plot each model
     for idx, (model_values, model) in enumerate(zip(values, models)):
+        if model in nameReplace:
+            model = nameReplace[model]
         ax.fill(angles, model_values, color=colors[idx], alpha=0.3, label=model)
         ax.plot(angles, model_values, color=colors[idx], linewidth=2.5)
 
@@ -95,17 +110,21 @@ def plot_radar_chart(data, output_file="radar_chart.png"):
     ax.set_xticks(angles[:-1])
     ax.set_xticklabels(metric_labels, fontsize=12)
 
+    min_value = 0  # Slightly below the
+    max_value = np.array(values).max() + 0.05  # Slightly above the max
+    max_value = min(max_value, 1.0)
+
     # Set radial limits and labels to emphasize 80% to 90% range
     ax.set_rscale("linear")
-    ax.set_ylim(0.7, 1.0)  # Zoom in to 70% to 100%
-    ax.set_yticks(np.arange(0.7, 1.01, 0.05))  # Ticks every 5% from 70% to 100%
-    ax.set_yticklabels([f"{int(y * 100)}%" for y in np.arange(0.7, 1.01, 0.05)], fontsize=10)
+    ax.set_ylim(min_value, max_value)
+    ax.set_yticks(np.arange(min_value, max_value + 0.01, 0.20))
+    ax.set_yticklabels(
+        [f"{int(y * 100)}%" for y in np.arange(min_value, max_value + 0.01, 0.20)],
+        fontsize=10,
+    )
 
     # Add legend
     ax.legend(loc="upper right", bbox_to_anchor=(1.3, 1.1), fontsize=10)
-
-    # Add title
-    plt.title("Model Performance Comparison (70%–100% Range)", size=14, y=1.1)
 
     # Adjust layout to prevent label cutoff
     plt.tight_layout()
@@ -114,6 +133,8 @@ def plot_radar_chart(data, output_file="radar_chart.png"):
     plt.savefig(output_file, dpi=300, bbox_inches="tight")
     print(f"Radar chart saved as {output_file}")
     plt.close()
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Train bearing fault detection models")
     parser.add_argument(
@@ -127,11 +148,12 @@ if __name__ == "__main__":
             # "mlp_transformer_encoder_classifier",
             # "relu_kan_transformer_encoder_classifier",
             # "kan_transformer_encoder_classifier",
-            # "kan_conv_classifier_small",
-            # "relu_kan_conv_classifier_small",
             "kan_conv_classifier",
             "relu_kan_conv_classifier",
             "mlp_conv_classifier",
+            # "relu_kan_conv_classifier_small",
+            # "kan_conv_classifier_small",
+            # "mlp_conv_classifier_small",
         ],
         help="List of models to train",
     )
