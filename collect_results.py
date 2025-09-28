@@ -2,8 +2,19 @@ import os
 import json
 import math
 import argparse
+import numpy as np
 from matplotlib import pyplot as plt
 from experiment_configs import create_experiments
+
+
+nameReplace = {
+    "kan_conv_classifier": "CKAN",
+    "relu_kan_conv_classifier": "ReLU-CKAN",
+    "mlp_conv_classifier": "Conv",
+    "relu_kan_conv_classifier_small": "ReLU-CKAN Small",
+    "kan_conv_classifier_small": "CKAN Small",
+    "mlp_conv_classifier_small": "Conv Small",
+}
 
 
 def main(name, experiments: dict):
@@ -34,13 +45,13 @@ def main(name, experiments: dict):
 
         results[model_name] = {
             "accuracy_mean": acc["mean"],
-            "precision_mean": precision["mean"],
-            "recall_mean": recall["mean"],
-            "f1_mean": f1["mean"],
-            "accuracy": f"{acc["mean"] / 100:.4}±{accRange:.4}",
-            "precision": f"{precision["mean"] / 100:.4}±{precisionRange:.4}",
-            "recall": f"{recall["mean"] / 100:.4}±{recallaccRange:.4}",
-            "f1": f"{f1["mean"] / 100:.4}±{f1Range:.4}",
+            "precision_mean": precision["mean"] * 100,
+            "recall_mean": recall["mean"] * 100,
+            "f1_mean": f1["mean"] * 100,
+            "accuracy": f"{acc['mean']:.4}±{accRange:.4}",
+            "precision": f"{precision['mean']*100:.4}±{precisionRange:.4}",
+            "recall": f"{recall['mean']*100:.4}±{recallaccRange:.4}",
+            "f1": f"{f1['mean']*100:.4}±{f1Range:.4}",
         }
 
     with open(f"results/results_{name}.json", "w") as resultsFile:
@@ -70,29 +81,50 @@ def plot_radar_chart(data, output_file="radar_chart.png"):
     # Initialize the polar plot
     fig, ax = plt.subplots(figsize=(8, 8), subplot_kw=dict(polar=True))
 
+    # Define a custom color palette for high distinguishability
+    custom_colors = [
+        "#e41a1c",  # Red
+        "#377eb8",  # Blue
+        "#4daf4a",  # Green
+        "#984ea3",  # Purple
+        "#ff7f00",  # Orange
+        "#ffff33",  # Yellow
+        "#a65628",  # Brown
+        "#f781bf",  # Pink
+        "#999999",  # Gray
+        "#66c2a5",  # Teal
+        "#fc8d62",  # Coral
+        "#8da0cb",  # Light Purple
+    ]
+    # Cycle through colors if there are more models than colors
+    colors = [custom_colors[i % len(custom_colors)] for i in range(len(models))]
+
     # Plot each model
-    colors = plt.cm.get_cmap(
-        "tab10", len(models)
-    )  # Use tab10 colormap for distinct colors
     for idx, (model_values, model) in enumerate(zip(values, models)):
-        ax.fill(angles, model_values, color=colors(idx), alpha=0.25, label=model)
-        ax.plot(angles, model_values, color=colors(idx), linewidth=2)
+        if model in nameReplace:
+            model = nameReplace[model]
+        ax.fill(angles, model_values, color=colors[idx], alpha=0.3, label=model)
+        ax.plot(angles, model_values, color=colors[idx], linewidth=2.5)
 
     # Add metric labels
     ax.set_xticks(angles[:-1])
     ax.set_xticklabels(metric_labels, fontsize=12)
 
-    # Set radial limits and labels
+    min_value = 0  # Slightly below the
+    max_value = np.array(values).max() + 0.05  # Slightly above the max
+    max_value = min(max_value, 1.0)
+
+    # Set radial limits and labels to emphasize 80% to 90% range
     ax.set_rscale("linear")
-    ax.set_ylim(0, 1)
-    ax.set_yticks([0.2, 0.4, 0.6, 0.8, 1.0])
-    ax.set_yticklabels(["20%", "40%", "60%", "80%", "100%"], fontsize=10)
+    ax.set_ylim(min_value, max_value)
+    ax.set_yticks(np.arange(min_value, max_value + 0.01, 0.20))
+    ax.set_yticklabels(
+        [f"{int(y * 100)}%" for y in np.arange(min_value, max_value + 0.01, 0.20)],
+        fontsize=10,
+    )
 
     # Add legend
     ax.legend(loc="upper right", bbox_to_anchor=(1.3, 1.1), fontsize=10)
-
-    # Add title
-    plt.title("Model Performance Comparison", size=14, y=1.1)
 
     # Adjust layout to prevent label cutoff
     plt.tight_layout()
@@ -110,17 +142,18 @@ if __name__ == "__main__":
         "--models",
         nargs="+",
         default=[
-            "mlp_classifier",
-            "relu_kan_classifier",
-            "kan_classifier",
-            "mlp_transformer_encoder_classifier",
-            "relu_kan_transformer_encoder_classifier",
-            "kan_transformer_encoder_classifier",
-            "kan_conv_classifier_small",
-            "relu_kan_conv_classifier_small",
+            # "mlp_classifier",
+            # "relu_kan_classifier",
+            # "kan_classifier",
+            # "mlp_transformer_encoder_classifier",
+            # "relu_kan_transformer_encoder_classifier",
+            # "kan_transformer_encoder_classifier",
             "kan_conv_classifier",
             "relu_kan_conv_classifier",
             "mlp_conv_classifier",
+            # "relu_kan_conv_classifier_small",
+            # "kan_conv_classifier_small",
+            # "mlp_conv_classifier_small",
         ],
         help="List of models to train",
     )

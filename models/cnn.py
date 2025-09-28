@@ -64,73 +64,47 @@ class MlpConvClassifierModel(nn.Module):
         return x
 
 
-class KANConvClassifierModelSmall(nn.Module):
-    def __init__(self, num_channels, num_classes, k=3, grid_size=5, grid_range=[-4, 4]):
-        """
-        Initialize the KANClassifierConv5BlockModel.
-
-        Parameters
-        ----------
-        input_channel : int
-            The number of input channels.
-        number_classes : int
-            The number of classes.
-        """
+class MlpConvClassifierModelSmall(nn.Module):
+    def __init__(self, num_channels, num_classes):
         super().__init__()
         self.block1 = nn.Sequential(
-            ConvKAN1D(
-                in_channels=num_channels,
-                out_channels=1,
-                kernel_size=13,
-                padding="same",
-                grid_size=grid_size,
-                k=k,
-                grid_range=grid_range,
+            Conv1d(
+                in_channels=num_channels, out_channels=2, kernel_size=7, padding="same"
             ),
+            nn.ReLU(),
             nn.MaxPool1d(2),
-            nn.LayerNorm(normalized_shape=(1, 1024)),
-        )  # (1024, 16)
+            nn.LayerNorm(normalized_shape=(2, 1024)),
+            nn.Dropout(0.1),
+        )  # (1024, 2)
         self.block2 = nn.Sequential(
-            ConvKAN1D(
-                in_channels=1,
-                out_channels=2,
-                kernel_size=9,
-                padding="same",
-                k=3,
-                grid_size=5,
-                grid_range=[-4, 4],
-            ),
+            Conv1d(in_channels=2, out_channels=4, kernel_size=5, padding="same"),
+            nn.ReLU(),
             nn.MaxPool1d(2),
-            nn.LayerNorm(normalized_shape=(2, 512)),
-        )  # (512, 32)
+            nn.LayerNorm(normalized_shape=(4, 512)),
+            nn.Dropout(0.1),
+        )  # (512, 4)
         self.block3 = nn.Sequential(
-            ConvKAN1D(
-                in_channels=2,
-                out_channels=4,
-                kernel_size=8,
-                padding="same",
-                k=3,
-                grid_size=5,
-                grid_range=[-4, 4],
-            ),
+            Conv1d(in_channels=4, out_channels=8, kernel_size=3, padding="same"),
+            nn.ReLU(),
             nn.MaxPool1d(2),
-            nn.LayerNorm(normalized_shape=(4, 256)),
-        )
+            nn.LayerNorm(normalized_shape=(8, 256)),
+            nn.Dropout(0.1),
+        )  # (256, 8)
 
         self.flattenLayer = nn.Flatten()
         self.dense = nn.Sequential(
-            nn.Linear(4 * 256, 64), nn.ReLU(), nn.Linear(64, num_classes)
+            nn.Linear(8 * 256, 32),
+            nn.ReLU(),
+            nn.Dropout(0.2),
+            nn.Linear(32, num_classes),
         )
 
     def forward(self, x):
         x = self.block1(x)
         x = self.block2(x)
         x = self.block3(x)
-
         x = self.flattenLayer(x)
-
         x = self.dense(x)
-
         return x
 
 
@@ -230,6 +204,69 @@ class KANConvClassifierModel(nn.Module):
 
         x = self.dense(x)
 
+        return x
+
+
+class KANConvClassifierModelSmall(nn.Module):
+    def __init__(self, num_channels, num_classes, k=3, grid_size=3, grid_range=[-4, 4]):
+        super().__init__()
+        self.block1 = nn.Sequential(
+            ConvKAN1D(
+                in_channels=num_channels,
+                out_channels=2,
+                kernel_size=7,
+                padding="same",
+                grid_size=grid_size,
+                k=k,
+                grid_range=grid_range,
+            ),
+            nn.MaxPool1d(2),
+            nn.LayerNorm(normalized_shape=(2, 1024)),
+            nn.Dropout(0.1),
+        )  # (1024, 2)
+        self.block2 = nn.Sequential(
+            ConvKAN1D(
+                in_channels=2,
+                out_channels=4,
+                kernel_size=5,
+                padding="same",
+                k=k,
+                grid_size=grid_size,
+                grid_range=grid_range,
+            ),
+            nn.MaxPool1d(2),
+            nn.LayerNorm(normalized_shape=(4, 512)),
+            nn.Dropout(0.1),
+        )  # (512, 4)
+        self.block3 = nn.Sequential(
+            ConvKAN1D(
+                in_channels=4,
+                out_channels=8,
+                kernel_size=3,
+                padding="same",
+                k=k,
+                grid_size=grid_size,
+                grid_range=grid_range,
+            ),
+            nn.MaxPool1d(2),
+            nn.LayerNorm(normalized_shape=(8, 256)),
+            nn.Dropout(0.1),
+        )  # (256, 8)
+
+        self.flattenLayer = nn.Flatten()
+        self.dense = nn.Sequential(
+            nn.Linear(8 * 256, 32),
+            nn.ReLU(),
+            nn.Dropout(0.2),
+            nn.Linear(32, num_classes),
+        )
+
+    def forward(self, x):
+        x = self.block1(x)
+        x = self.block2(x)
+        x = self.block3(x)
+        x = self.flattenLayer(x)
+        x = self.dense(x)
         return x
 
 
@@ -341,70 +378,63 @@ class ReLUKANConvClassifierModel(nn.Module):
 
 
 class ReLUKANConvClassifierModelSmall(nn.Module):
-    def __init__(self, num_channels, num_classes, k=3, grid_size=5, grid_range=[-4, 4]):
-        """
-        Initialize the KANClassifierConv5BlockModel.
-
-        Parameters
-        ----------
-        input_channel : int
-            The number of input channels.
-        number_classes : int
-            The number of classes.
-        """
+    def __init__(self, num_channels, num_classes, k=3, grid_size=3, grid_range=[-4, 4]):
         super().__init__()
         self.block1 = nn.Sequential(
             ConvReLUKAN1D(
                 in_channels=num_channels,
-                out_channels=1,
-                kernel_size=13,
+                out_channels=2,
+                kernel_size=7,
                 padding="same",
                 grid_size=grid_size,
                 k=k,
                 grid_range=grid_range,
             ),
             nn.MaxPool1d(2),
-            nn.LayerNorm(normalized_shape=(1, 1024)),
-        )  # (1024, 16)
+            nn.LayerNorm(normalized_shape=(2, 1024)),
+            nn.Dropout(0.1),
+        )  # (1024, 2)
         self.block2 = nn.Sequential(
-            ConvReLUKAN1D(
-                in_channels=1,
-                out_channels=2,
-                kernel_size=9,
-                padding="same",
-                k=3,
-                grid_size=grid_size,
-                grid_range=[-4, 4],
-            ),
-            nn.MaxPool1d(2),
-            nn.LayerNorm(normalized_shape=(2, 512)),
-        )  # (512, 32)
-        self.block3 = nn.Sequential(
             ConvReLUKAN1D(
                 in_channels=2,
                 out_channels=4,
-                kernel_size=8,
+                kernel_size=5,
                 padding="same",
-                k=3,
+                k=k,
                 grid_size=grid_size,
-                grid_range=[-4, 4],
+                grid_range=grid_range,
             ),
             nn.MaxPool1d(2),
-            nn.LayerNorm(normalized_shape=(4, 256)),
-        )
+            nn.LayerNorm(normalized_shape=(4, 512)),
+            nn.Dropout(0.1),
+        )  # (512, 4)
+        self.block3 = nn.Sequential(
+            ConvReLUKAN1D(
+                in_channels=4,
+                out_channels=8,
+                kernel_size=3,
+                padding="same",
+                k=k,
+                grid_size=grid_size,
+                grid_range=grid_range,
+            ),
+            nn.MaxPool1d(2),
+            nn.LayerNorm(normalized_shape=(8, 256)),
+            nn.Dropout(0.1),
+        )  # (256, 8)
 
         self.flattenLayer = nn.Flatten()
         self.dense = nn.Sequential(
-            nn.Linear(4 * 256, 64), nn.ReLU(), nn.Linear(64, num_classes)
+            nn.Linear(8 * 256, 32),
+            nn.ReLU(),
+            nn.Dropout(0.2),
+            nn.Linear(32, num_classes),
         )
 
     def forward(self, x):
         x = self.block1(x)
         x = self.block2(x)
         x = self.block3(x)
-
         x = self.flattenLayer(x)
-
         x = self.dense(x)
-
         return x
