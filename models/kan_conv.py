@@ -3,7 +3,7 @@ import torch.nn.functional as F
 import warnings
 
 from kan import KANLayer
-from .kan_relu import ReLUKANLayer
+from .relu_kan import ReLUKANLayer
 
 
 class ConvKAN1D(torch.nn.Module):
@@ -19,13 +19,13 @@ class ConvKAN1D(torch.nn.Module):
         padding_mode: str = "zeros",
         bias: bool = True,
         grid_size: int = 5,
-        spline_order: int = 3,
+        k: int = 3,
         scale_noise: float = 0.1,
         scale_base: float = 1.0,
         scale_spline: float = 1.0,
         base_activation: torch.nn.Module = torch.nn.SiLU(),
         grid_eps: float = 0.02,
-        grid_range: tuple = (-1, 1),
+        grid_range: list = [-1, 1],
     ):
         """
         1D Convolutional layer with KAN kernels. A drop-in replacement for torch.nn.Conv1d.
@@ -80,7 +80,7 @@ class ConvKAN1D(torch.nn.Module):
             in_dim=self._in_dim,
             out_dim=out_channels,
             num=grid_size,
-            k=spline_order,
+            k=k,
             noise_scale=scale_noise,
             scale_base_mu=scale_base,
             scale_sp=scale_spline,
@@ -126,7 +126,7 @@ class ConvKAN1D(torch.nn.Module):
         return output
 
     def _calculate_same_padding(self):
-        return self.dilation * (self.kernel_size - 1) // 2
+        return self.dilation * (self.kernel_size) // 2
 
 
 class ConvReLUKAN1D(torch.nn.Module):
@@ -142,8 +142,8 @@ class ConvReLUKAN1D(torch.nn.Module):
         padding_mode: str = "zeros",
         bias: bool = True,
         grid_size: int = 5,
-        spline_order: int = 3,
-        sigma: float = 4.0,
+        k: int = 3,
+        grid_range: list = (-1, 1),
     ):
         """
         1D Convolutional layer with KAN kernels. A drop-in replacement for torch.nn.Conv1d.
@@ -197,9 +197,9 @@ class ConvReLUKAN1D(torch.nn.Module):
         self.kan_layer = ReLUKANLayer(
             in_dim=self._in_dim,
             out_dim=out_channels,
-            k=spline_order,
+            k=k,
             g=grid_size,
-            sigma=sigma,
+            grid_range=grid_range,
         )
 
     def forward(self, x):
@@ -239,7 +239,7 @@ class ConvReLUKAN1D(torch.nn.Module):
         return output
 
     def _calculate_same_padding(self):
-        return self.dilation * (self.kernel_size - 1) // 2
+        return self.dilation * (self.kernel_size) // 2
 
 
 if __name__ == "__main__":

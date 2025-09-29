@@ -2,7 +2,7 @@ import torch
 from torch import nn
 from .embedding import EmbeddingLinear
 from kan import KANLayer, KAN
-from .kan_relu import ReLUKANLayer
+from .relu_kan import ReLUKANLayer
 
 
 class TransformerEncoderBlockMLP(nn.Module):
@@ -122,7 +122,7 @@ class TransformerEncoderBlockReLUKAN(nn.Module):
         num_heads=8,
         k=3,
         g=5,
-        sigma: float = 4.0,
+        grid_range: list = [-1, 1],
     ):
         super().__init__()
         self.embedding_dim = embedding_dim
@@ -136,8 +136,12 @@ class TransformerEncoderBlockReLUKAN(nn.Module):
             embed_dim=embedding_dim, num_heads=num_heads, batch_first=True
         )
         self.feedforward = nn.Sequential(
-            ReLUKANLayer(embedding_dim, feedforward_dim, k=k, g=g, sigma=sigma),
-            ReLUKANLayer(feedforward_dim, embedding_dim, k=k, g=g, sigma=sigma),
+            ReLUKANLayer(
+                in_dim=embedding_dim, out_dim=feedforward_dim, k=k, g=g, grid_range=grid_range
+            ),
+            ReLUKANLayer(
+                in_dim=feedforward_dim, out_dim=embedding_dim, k=k, g=g, grid_range=grid_range
+            ),
         )
 
     def forward(self, x):
@@ -375,7 +379,7 @@ class TransformerEncoderClassifierReLUKAN(nn.Module):
         number_of_channels=2,
         classifier_grid_size=5,
         classifier_spline_order=3,
-        sigma: float = 4.0,
+        grid_range: list = [-1, 1],
     ):
         super().__init__()
         self.embedding_dim = embedding_dim
@@ -403,7 +407,7 @@ class TransformerEncoderClassifierReLUKAN(nn.Module):
                     num_heads=num_heads,
                     g=encoder_grid_size,
                     k=encoder_spline_order,
-                    sigma=sigma,
+                    grid_range=grid_range,
                 ),
             )
 
@@ -414,6 +418,7 @@ class TransformerEncoderClassifierReLUKAN(nn.Module):
             out_dim=num_classes,
             k=classifier_spline_order,
             g=classifier_grid_size,
+            grid_range=grid_range,
         )
 
     def encode(self, x):

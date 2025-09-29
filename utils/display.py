@@ -1,3 +1,7 @@
+import matplotlib
+
+matplotlib.use("Agg")
+
 import torch
 import matplotlib.pyplot as plt
 from matplotlib.figure import FigureBase
@@ -37,6 +41,16 @@ def save_history(history, metric, path):
     df.to_csv(path)
 
     return
+
+
+def load_history_acc(history_path):
+    history = pd.read_csv(history_path)
+    return history
+
+
+def load_history_loss(history_path):
+    history = pd.read_csv(history_path)
+    return history
 
 
 def display_confusion_matrix_by_pred(
