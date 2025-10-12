@@ -10,10 +10,10 @@ from experiment_configs import create_experiments
 nameReplace = {
     "kan_conv_classifier": "CKAN",
     "relu_kan_conv_classifier": "ReLU-CKAN",
-    "mlp_conv_classifier": "Conv",
+    "mlp_conv_classifier": "CNN",
     "relu_kan_conv_classifier_small": "ReLU-CKAN Small",
     "kan_conv_classifier_small": "CKAN Small",
-    "mlp_conv_classifier_small": "Conv Small",
+    "mlp_conv_classifier_small": "CNN Small",
 }
 
 
@@ -142,18 +142,18 @@ if __name__ == "__main__":
         "--models",
         nargs="+",
         default=[
-            # "mlp_classifier",
-            # "relu_kan_classifier",
-            # "kan_classifier",
-            # "mlp_transformer_encoder_classifier",
-            # "relu_kan_transformer_encoder_classifier",
-            # "kan_transformer_encoder_classifier",
+            "mlp_classifier",
+            "relu_kan_classifier",
+            "kan_classifier",
+            "mlp_transformer_encoder_classifier",
+            "relu_kan_transformer_encoder_classifier",
+            "kan_transformer_encoder_classifier",
             "kan_conv_classifier",
             "relu_kan_conv_classifier",
             "mlp_conv_classifier",
-            # "relu_kan_conv_classifier_small",
-            # "kan_conv_classifier_small",
-            # "mlp_conv_classifier_small",
+            "relu_kan_conv_classifier_small",
+            "kan_conv_classifier_small",
+            "mlp_conv_classifier_small",
         ],
         help="List of models to train",
     )
